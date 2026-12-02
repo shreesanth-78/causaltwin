@@ -3,7 +3,7 @@
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repo, tooling, backend/frontend scaffold, CI | ✅ Complete (2026-12-02) |
-| 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | In progress |
+| 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | ✅ Complete (2026-12-02) |
 | 2 | Data ingest: time-series + event logs, alignment, feature windows | Not started |
 | 3 | Causal discovery (PCMCI / PC / Granger) and graph fusion | Not started |
 | 4 | Structural causal model fitting and what-if interventions | Not started |
@@ -33,7 +33,7 @@
 - [x] `simulator/interventions.py` — `do()`, Monte-Carlo outage probability, paired effects
 - [x] Tests: determinism, structure, doc/code edge sync, do() severing + forward propagation,
       outage-probability changes under interventions
-- [ ] CI green on PR, merged, tagged `phase-1-complete`
+- [x] CI green on PR, merged, tagged `phase-1-complete`
 
 ## Notes
 
