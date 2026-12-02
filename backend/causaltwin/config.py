@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     environment: str = "dev"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+    # Base seed for every stochastic component (simulator, discovery, models).
+    random_seed: int = 42
+
     # Narration (natural-language explanations). "mock" needs no external service.
     narration_mode: Literal["mock", "llm"] = "mock"
     llm_provider: str = ""
