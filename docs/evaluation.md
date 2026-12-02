@@ -8,6 +8,7 @@ How CausalTwin is evaluated against the ground-truth simulator. Definitions are 
 | 2 | Causal graph recovery (directed F1, SHD, confounder) | methodology §2.6 |
 | 3 | Learned `do()` predictions vs. true intervention response | methodology §3.6 |
 | 4 | Recommendations judged in the true simulator (Intervention Court) | below |
+| 5 | Edge stability, refutation, interval coverage, drift detection | below; methodology §5.5 |
 
 ## Intervention Court (Phase 4)
 
@@ -126,3 +127,28 @@ full window it had sometimes picked `cpu_util`.
 The causal optimizer now more often chooses a small DB-pool change over reverting the config.
 It uses the 15 minutes before `t_d` for current levels, where the pool is still far from
 saturated, so the change is cheap. This is also why its root-cause rate fell from 61 % to 44 %.
+
+## Confidence and drift (Phase 5)
+
+Regenerate with `make eval-confidence`, which writes `evaluation/confidence_report.json`.
+Design: `methodology.md` §5; full discussion: §5.5.
+
+| Check | Result |
+|---|---|
+| Bootstrap stability (B = 20): precision of high / medium / low bands | 0.67 (n = 15) / 0.25 (n = 4) / 1.00 (n = 3) |
+| Refutation: true edges robust | 14 / 14 |
+| Refutation: false edges flagged (inconclusive) | 2 / 8 |
+| Effect intervals (K = 5, 95 %): coverage of the true effect | 7 / 14 (50 %) |
+| Effect intervals: direction correct / significant | 11 / 14 and 9 / 14 |
+| Drift: shifts detected / false alarms | 4 / 4 and 0 / 4 |
+| Drift: change point exact / changed node correct | 4 / 4 and 4 / 4 |
+| Re-learning: graph F1 against post-shift truth | 0.65 → 0.755 |
+
+**Reading the results.** The confidence layer reliably detects *changes*: drift and
+re-learning work well. It is weaker at flagging *systematic* errors in a single learned graph.
+
+- **Stability:** stable false edges and unstable true threshold edges both occur, so a high
+  band does not mean an edge is correct.
+- **Refutation:** refuters catch only fully mediated false edges.
+- **Intervals:** they are conditional on the graph, so the three graph-induced errors from
+  Phase 3 are not covered.

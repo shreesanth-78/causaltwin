@@ -245,6 +245,36 @@ def what_if(req: schemas.WhatIfRequest) -> schemas.WhatIfOut:
             trajectories[v]["truth_observed"] = _round(truth_obs.data[v][:, a:b].mean(axis=0))
             trajectories[v]["truth_intervened"] = _round(truth_do.data[v][:, a:b].mean(axis=0))
 
+    interval = None
+    if req.uncertainty:
+        from causaltwin.confidence import ModelEnsemble, effect_interval
+        from causaltwin.confidence.intervals import Z
+
+        if req.level not in Z:
+            raise HTTPException(422, f"level must be one of {sorted(Z)}")
+        if req.ensemble_size not in rec.ensembles:
+            if rec.train_frame is None:
+                raise HTTPException(422, "Model has no training data for an ensemble")
+            disc = _discovery(rec.discovery_id)
+            rec.ensembles[req.ensemble_size] = ModelEnsemble.fit(
+                rec.train_frame,
+                disc.graph,
+                k=req.ensemble_size,
+                regressor=model.regressor,
+                seed=model.seed,
+            )
+        interval = effect_interval(
+            model,
+            rec.ensembles[req.ensemble_size],
+            context,
+            ivs,
+            window,
+            start=start,
+            n_runs=req.n_runs,
+            seed=seed,
+            level=req.level,
+        ).to_dict()
+
     return schemas.WhatIfOut(
         model_id=rec.id,
         scenario=sc.name,
@@ -255,6 +285,107 @@ def what_if(req: schemas.WhatIfRequest) -> schemas.WhatIfOut:
         learned=learned,
         truth=truth,
         trajectories=trajectories,
+        interval=interval,
+    )
+
+
+# --- confidence layer --------------------------------------------------------------------
+
+
+def _discovery_frame(rec: store.DiscoveryRecord):
+    return (
+        rec.frame if rec.frame is not None else benchmark_frame(rec.seed, rec.n_steps, rec.n_events)
+    )
+
+
+@router.post("/discovery/{discovery_id}/bootstrap", response_model=schemas.BootstrapOut)
+def bootstrap(discovery_id: str, req: schemas.BootstrapRequest) -> schemas.BootstrapOut:
+    from causaltwin.confidence import bootstrap_stability
+
+    rec = _discovery(discovery_id)
+    key = (req.n_boot, req.fraction)
+    if key not in rec.stability:
+        config = DiscoveryConfig(
+            **{
+                k: v
+                for k, v in rec.graph.settings.items()
+                if k in ("method", "tau_max", "alpha", "ci_test", "min_support", "log_skewed")
+            }
+        )
+        rec.stability[key] = bootstrap_stability(
+            _discovery_frame(rec), rec.graph, config, req.n_boot, req.fraction, seed=rec.seed
+        )
+    report = rec.stability[key]
+    return schemas.BootstrapOut(
+        id=rec.id, report=report.to_dict(), calibration=report.calibration(EDGES)
+    )
+
+
+@router.post("/discovery/{discovery_id}/refute", response_model=schemas.RefuteOut)
+def refute(discovery_id: str, req: schemas.RefuteRequest) -> schemas.RefuteOut:
+    from causaltwin.confidence import refute_edge, refute_graph
+    from causaltwin.confidence.refute import GraphRefutation
+
+    rec = _discovery(discovery_id)
+    frame = _discovery_frame(rec)
+    if req.edges is None:
+        result = refute_graph(frame, rec.graph, seed=rec.seed, num_simulations=req.num_simulations)
+    else:
+        unknown = sorted({v for e in req.edges for v in (e.source, e.target)} - set(frame.columns))
+        if unknown:
+            raise HTTPException(422, f"Unknown variable(s): {unknown}")
+        result = GraphRefutation(
+            tuple(
+                refute_edge(
+                    frame, rec.graph, e.source, e.target, e.lag, rec.seed, req.num_simulations
+                )
+                for e in req.edges
+            )
+        )
+    return schemas.RefuteOut(
+        id=rec.id, counts=result.counts(), edges=[e.to_dict() for e in result.edges]
+    )
+
+
+@router.post("/drift", response_model=schemas.DriftOut)
+def drift(req: schemas.DriftRequest) -> schemas.DriftOut:
+    from causaltwin.confidence import monitor
+    from causaltwin.simulator import REGIME_SHIFTS, random_scenario, truth_edges
+
+    rec = _model(req.model_id)
+    disc = _discovery(rec.discovery_id)
+    if req.shift is not None and req.shift not in REGIME_SHIFTS:
+        raise HTTPException(422, f"Unknown shift {req.shift!r}; available: {sorted(REGIME_SHIFTS)}")
+    seed = _seed(req.seed)
+    switch_at = req.switch_at if req.switch_at is not None else req.n_steps // 2
+    if switch_at >= req.n_steps:
+        raise HTTPException(422, "switch_at must lie inside the stream")
+    scenario = random_scenario(seed, req.n_steps, req.n_events) if req.n_events else None
+    if scenario is None:
+        from causaltwin.simulator import Scenario
+
+        scenario = Scenario("quiet", (), req.n_steps)
+    regimes = [(switch_at, REGIME_SHIFTS[req.shift])] if req.shift else []
+    stream = from_simulation(simulate(scenario, seed, regimes=regimes))
+    after = truth_edges(REGIME_SHIFTS[req.shift]) if req.shift else truth_edges()
+    try:
+        report = monitor(
+            rec.model,
+            disc.graph,
+            stream,
+            min_relearn=req.min_relearn,
+            regressor=rec.model.regressor,
+            truth_before=EDGES,
+            truth_after=after,
+            true_change_point=switch_at if req.shift else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return schemas.DriftOut(
+        model_id=rec.id,
+        shift=req.shift,
+        switch_at=switch_at if req.shift else None,
+        report=report.to_dict(),
     )
 
 

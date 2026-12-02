@@ -137,6 +137,9 @@ class WhatIfRequest(BaseModel):
     warmup: int = Field(60, ge=0, le=1440)
     compare_truth: bool = False
     trajectories: list[str] = Field(default_factory=lambda: ["api_latency_ms", "error_rate"])
+    uncertainty: bool = Field(False, description="Add an ensemble interval for the effect")
+    ensemble_size: int = Field(5, ge=2, le=20)
+    level: float = Field(0.95, description="Interval level: 0.8, 0.9, 0.95 or 0.99")
 
 
 class ProbabilityOut(BaseModel):
@@ -155,6 +158,54 @@ class WhatIfOut(BaseModel):
     learned: ProbabilityOut
     truth: ProbabilityOut | None = None
     trajectories: dict[str, dict[str, list[float]]]
+    interval: dict[str, Any] | None = None
+
+
+class BootstrapRequest(BaseModel):
+    n_boot: int = Field(20, ge=2, le=200)
+    fraction: float = Field(0.6, gt=0.1, le=1)
+
+
+class BootstrapOut(BaseModel):
+    id: str
+    report: dict[str, Any]
+    calibration: dict[str, Any]
+
+
+class EdgeIn(BaseModel):
+    source: str
+    target: str
+    lag: int = Field(0, ge=0, le=10)
+
+
+class RefuteRequest(BaseModel):
+    edges: list[EdgeIn] | None = Field(None, description="Default: every directed edge")
+    num_simulations: int = Field(20, ge=2, le=200)
+
+
+class RefuteOut(BaseModel):
+    id: str
+    counts: dict[str, int]
+    edges: list[dict[str, Any]]
+
+
+class DriftRequest(BaseModel):
+    model_id: str
+    seed: int | None = None
+    n_steps: int = Field(8640, ge=2880, le=40320)
+    n_events: int = Field(24, ge=0, le=200)
+    shift: str | None = Field(
+        "cache_bypass_cpu_db", description="Regime shift name, or null for a control stream"
+    )
+    switch_at: int | None = Field(None, ge=1, description="Default: half the stream")
+    min_relearn: int = Field(1440, ge=200)
+
+
+class DriftOut(BaseModel):
+    model_id: str
+    shift: str | None
+    switch_at: int | None
+    report: dict[str, Any]
 
 
 class RecommendRequest(BaseModel):
