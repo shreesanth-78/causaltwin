@@ -500,6 +500,7 @@ in-memory store, addressed by short ids.
 | `POST /model` | fit a structural model on a discovery's graph (`discovery_id`, `regressor`, `train_steps` default 10080, `train_events` default 40; `train_steps: null` reuses the discovery data) |
 | `GET /model/{id}` | parents and fit quality per node |
 | `POST /whatif` | `do()` on a fitted model for a scenario (`model_id`, `scenario`, `interventions`, `n_runs`, `seed`, `window`, `compare_truth`); returns observed and intervened `P(outage)`, mean trajectories and, optionally, the ground-truth answer |
+| `POST /recommend` | (Phase 4) smallest intervention at decision time for a scenario or seeded incident (`model_id`, `scenario`, `incident_seed`, `target`, `detection_delay`, `compare_naive`); `judge = true` adds ground-truth verdicts for evaluation only |
 
 Request and response bodies are Pydantic models, listed in `api/schemas.py`. Errors return
 `404` for an unknown id and `422` for an invalid variable or scenario.
@@ -592,13 +593,18 @@ range and a base cost that reflects how disruptive the action is.
 | `cache_hit_rate` | warm the cache / raise TTL | 0.85 – 0.95 | 1.5 |
 | `db_connections` | grow the DB pool | 30 – 80 % | 1.5 |
 
-The **magnitude** of `do(X = x)` is how far it moves `X` from where the incident put it:
-`|x − x̄| / (hi − lo)`, where `x̄` is the mean of `X` in the context over the intervention
-window. For an event lever it is the share of the event's magnitude that is removed.
+**Decision time.** A recommendation is made at the decision time
+`t_d = incident start + detection_delay` (default 5 minutes). Only telemetry observed before
+`t_d` is used. `optimizer.known_at` replaces every later row by the last observed one
+(persistence), so values after `t_d` cannot influence the decision. In particular, events are
+assumed to continue, since when they end is unknown. Interventions are applied from `t_d` to the
+end of the incident window, and risk is measured over that same span.
 
-**Cost** = `base_cost × (1 + magnitude)`. Interventions are applied over the incident window
-(from detection to the end of the incident), which models acting as soon as the incident is
-seen.
+The **magnitude** of `do(X = x)` is how far it moves `X` from where the incident put it:
+`|x − x̄| / (hi − lo)`. Here `x̄` is the mean of `X` over the 15 minutes before `t_d`. For an
+event lever, the magnitude is the share of the event's magnitude that is removed.
+
+**Cost** = `base_cost × (1 + magnitude)`.
 
 ### 4.2 Minimal-intervention optimizer (causal recommender)
 
@@ -608,8 +614,8 @@ subject to R̂(do) ≤ target            (default target = 0.05)
 over       single-lever interventions on a feasibility grid, refined by bisection
 ```
 
-- `R̂(do)` is the learned model's `P(outage)` over the incident window (§3.2), estimated with
-  `n_runs` Monte-Carlo runs.
+- `R̂(do)` is the learned model's `P(outage)` over `[t_d, incident end)` (§3.2). It is
+  estimated with `n_runs` Monte-Carlo runs from the context as known at `t_d`.
 - **Grid:** event levers have one candidate, `do(E = 0)`. Continuous levers have 6 evenly
   spaced feasible values.
 - **Batching:** every candidate is simulated in one batched rollout. Candidates and runs
@@ -617,7 +623,9 @@ over       single-lever interventions on a feasibility grid, refined by bisectio
   compared with common random numbers.
 - **Refinement:** for each continuous lever that meets the target, the gentlest feasible
   setting is found by bisecting between the last failing and the first passing grid value,
-  in 3 rounds.
+  in 3 rounds. In each round the midpoints of all levers are evaluated together in one
+  batched rollout. Lanes are independent, so this gives the same numbers as refining one
+  lever at a time.
 - **Fallback:** if no single lever meets the target, the two most risk-reducing levers are
   tried together. If that still fails, the recommendation is the lowest-risk candidate,
   flagged `meets_target = false`.
@@ -632,8 +640,8 @@ This is what a correlation-based AIOps tool would do.
 
 1. **Fit:** an `XGBClassifier` (deterministic, seeded) predicts `outage[t]` from every other
    variable at `t`, on the same 7-day training history as the causal model.
-2. **Explain:** `shap.TreeExplainer` over the incident window of the current incident. Features
-   are ranked by mean |SHAP|.
+2. **Explain:** run `shap.TreeExplainer` over the incident minutes observed before `t_d`, and
+   rank features by mean |SHAP|.
 3. **Act:** take the highest-ranked *actionable* feature, using the same lever catalog as the
    causal recommender. Symptoms are skipped because they cannot be set directly. Set that
    feature to its healthy level, i.e. its median over non-outage training minutes, clipped to
@@ -661,11 +669,22 @@ The default is `N = 10`, so 40 incidents.
 
 **Procedure for each incident:**
 
-1. The observational run 0 of the incident is the context that both recommenders see. Each
-   recommender then proposes an intervention over the incident window.
-2. **Judge:** the true simulator is run with `n_runs = 30` and the same seed, without any
-   action and with each proposed intervention. The true `P(outage)` is measured over the
-   incident window.
+1. **Decide:** the observational run 0 of the incident is the telemetry the recommenders see,
+   cut off at `t_d`. Each recommender proposes one intervention, applied over
+   `[t_d, incident end)`.
+2. **Judge:** only after both recommendations are fixed, the true simulator is run with
+   `n_runs = 30` and the same seed, without any action and with each proposed intervention.
+   The true `P(outage)` is measured over `[t_d, incident end)`.
+
+**Isolation.** Neither recommender ever reads the simulator's equations, noise, hidden state
+or intervention outcomes; `recommend/optimizer.py` and `baseline/` do not import the
+simulator. The true simulator is used in only two places:
+
+- `court.judge`, after the decision has been made;
+- `POST /recommend`, and only when `judge = true` is requested for evaluation.
+
+Tests check that scrambling every telemetry row from `t_d` onwards leaves both
+recommendations unchanged.
 
 **Verdicts:**
 
@@ -675,7 +694,7 @@ The default is `N = 10`, so 40 incidents.
 | **mitigated** | true risk reduced by ≥ 50 % but still above target |
 | **trap** | true risk reduced by < 0.02 (no effect) or increased |
 | ineffective | everything else |
-| no_incident | the incident never breached the target without action (true `P(outage)` ≤ 0.05); excluded from all rates and reported separately |
+| no_incident | without any action, the true `P(outage)` over `[t_d, incident end)` is ≤ target (0.05): nothing to prevent. Excluded from all rates and reported separately |
 
 **Reported per method:** prevention rate, mean true risk reduction (absolute and relative),
 trap rate, mean cost, and the share of recommendations aimed at the true root-cause lever.
@@ -683,53 +702,57 @@ All of these are also broken down per scenario.
 
 ### 4.5 Results
 
-The run: `N = 10` seeds (42–51) × 4 scenarios = 40 incidents. The learned model uses the
-Phase 2 graph and the 7-day history (§3.6). Judging uses 30 true-simulator runs per arm.
-Four mild bad deploys never breached the target, so they are `no_incident`, leaving
-**36 incidents** for the rates. Full numbers are in `docs/evaluation.md` and
-`evaluation/court_report.json` (`make eval` regenerates it).
+The run: `N = 10` seeds (42–51) × 4 scenarios = **40 incidents**, using the decision-time
+protocol of §4.1 with a detection delay of 5 minutes. The learned model uses the Phase 2
+graph and the 7-day history (§3.6), and judging uses 30 true-simulator runs per arm.
+
+Four mild bad deploys never breached the target without action, so they are `no_incident`,
+leaving **36 evaluated incidents**. Full numbers, including per-scenario counts, are in
+`docs/evaluation.md` and `evaluation/court_report.json`. `make eval` regenerates the report,
+and two consecutive runs are byte-identical.
 
 | | Causal optimizer | Naive XGBoost + SHAP |
 |---|---|---|
-| **Prevented** (true risk ≤ 0.05) | **36 / 36 (100 %)** | 16 / 36 (44 %) |
-| **Trap** (no effect or worse) | **0 %** | 56 % |
-| Mean true risk reduction | **0.505** (100 % relative) | 0.268 (44 %) |
-| Acts on a true root cause | 61 % | 0 % |
-| Mean cost | 2.46 | 2.04 |
+| **Prevented** (true risk ≤ 0.05) | **36 / 36 (100 %)** | 22 / 36 (61 %) |
+| **Trap** (no effect or worse) | **0 %** | 39 % |
+| Mean true risk reduction | **0.516** (100 % relative) | 0.351 (61 %) |
+| Acts on a true root cause | 44 % | 0 % |
+| Mean cost | 1.98 | 1.79 |
 
 **How the trap shows up.**
 
-- **Rankings are the same whatever the cause.** For every incident the top SHAP feature is
-  `error_rate`, a symptom the baseline has to skip. The next actionable features are
-  `cache_hit_rate` and `cpu_util`.
+- **Rankings are the same whatever the cause.** The top SHAP feature is always `error_rate`,
+  a symptom the baseline has to skip. The next actionable features are `cache_hit_rate` and
+  `cpu_util`.
 - **In a bad deploy,** the baseline warms a cache that is already healthy, a no-op in 6/6.
   The real mechanism, memory → GC → latency, never ranks high enough to be chosen.
-- **In a config push,** it scales CPU (10/10 traps). CPU is predictive of outages in general
-  because traffic drives both, but it is not on this incident's causal path.
-- **It only succeeds** where the correlated lever happens to be causal: warming the cache is
-  a real fix during a traffic spike (10/10) and in about half of the compound incidents (6/10).
+- **In a config push,** it mostly scales CPU (8/10 traps). CPU is predictive of outages in
+  general because traffic drives both, but it is not on this incident's causal path.
+- **It succeeds** only where its favourite lever happens to be causal: warming the cache
+  fixes the DB-bound traffic spike and compound incidents (10/10 each).
 
-**What the causal optimizer chooses.**
+**What the causal optimizer chooses.** It always finds an intervention that truly works.
 
-- **Bad deploy and config push:** it rolls back the release or reverts the config every time
-  (cost ≈ 1.6–1.7).
-- **Traffic spike:** it warms the cache when the learned model predicts that alone meets the
-  target (4/10). Otherwise it sheds the burst (6/10), which is costlier (base cost 3). That is
-  why its mean cost here, 3.95, is above the naive baseline's 1.97, even though both prevent
-  the outage. The model underestimates how much the cache alone helps.
-- **Compound incident:** it grows the DB pool (10/10, true risk → 0). This is the cheapest
-  sufficient fix, not a root cause, which is why "acts on a root cause" is 61 % rather than
-  100 %.
+- **Bad deploy:** it rolls back every time.
+- **DB-bound incidents:** for config push, traffic spike and compound, it often prefers a
+  small DB-pool change (20/36 overall). This is cheaper than reverting the config or
+  shedding traffic, because 5 minutes in the pool is still far from saturated.
+- **Root-cause rate:** that preference is why it acts on a root cause only 44 % of the time.
+  "Smallest sufficient fix" and "root cause" are different objectives.
+- **Pool setting:** the optimizer picks low utilisations, where the learned model and the
+  truth agree. Phase 3 showed the learned model is wrong about `do(db_connections = 60)`.
 
-  The pool *setting* matters here. Phase 3 showed the learned model gets
-  `do(db_connections = 60)` wrong. Here the optimizer picks lower utilisations (≈ 30–45 %),
-  where model and truth agree.
+**Look-ahead removed.** The first Phase 4 run let both recommenders read the whole incident
+window. It gave causal 100 % / 0 % traps against naive 44 % / 56 %. With the decision-time
+cutoff, the causal result is unchanged. The naive baseline improves to 61 %, mainly because
+its early-incident SHAP ranking favours the cache in compound incidents.
 
 **Caveats.**
 
 - The baseline is deliberately the common "predict, explain, act on the top actionable
   feature" pattern. A human reading its SHAP ranking with domain knowledge could do better.
 - All incidents are variants of four templates from one simulator.
+- The detection delay is fixed at 5 minutes.
 - The causal recommender relies on the learned model's risk estimates. Their calibration is
   imperfect (§3.6), but the comparisons it makes between candidates held up in every judged
   case here.

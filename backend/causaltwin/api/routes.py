@@ -281,9 +281,14 @@ def recommend_fix(req: schemas.RecommendRequest) -> schemas.RecommendOut:
 
     seed = _seed(req.seed)
     window = incident.incident_window
-    observed = simulate(incident, seed, req.judge_runs)
-    context = from_simulation(observed, run=0)
-    causal = recommend(rec.model, context, window, req.target, n_runs=req.n_runs, seed=seed)
+    t_d = window[0] + req.detection_delay
+    if t_d >= window[1]:
+        raise HTTPException(422, "detection_delay must leave part of the incident window")
+    # The "observed world" is run 0 of the incident; recommenders only see it up to t_d.
+    context = from_simulation(simulate(incident, seed, 1), run=0)
+    causal = recommend(
+        rec.model, context, window, req.target, n_runs=req.n_runs, seed=seed, decision_time=t_d
+    )
     recs = [causal]
 
     naive = None
@@ -292,15 +297,15 @@ def recommend_fix(req: schemas.RecommendRequest) -> schemas.RecommendOut:
             if rec.train_frame is None:
                 raise HTTPException(422, "Model has no training data for the naive baseline")
             rec.baseline = NaiveBaseline.fit(rec.train_frame, seed=rec.model.seed)
-        naive = rec.baseline.recommend(context, window, req.target)
+        naive = rec.baseline.recommend(context, window, req.target, decision_time=t_d)
         recs.append(naive)
 
     verdicts = None
     if req.judge:
-        before = observed.outage_probability(window)
-        base_name = req.scenario
+        # Evaluation only, after both recommendations are fixed: consult the true simulator.
+        before = simulate(incident, seed, req.judge_runs).outage_probability((t_d, window[1]))
         verdicts = [
-            judge(r, incident, base_name, seed, before, req.judge_runs, req.target).to_dict()
+            judge(r, incident, req.scenario, seed, before, req.judge_runs, req.target).to_dict()
             for r in recs
         ]
 
@@ -309,6 +314,7 @@ def recommend_fix(req: schemas.RecommendRequest) -> schemas.RecommendOut:
         scenario=req.scenario,
         incident=incident.name,
         window=(int(window[0]), int(window[1])),
+        decision_time=t_d,
         causal=causal.to_dict(),
         naive=naive.to_dict() if naive else None,
         verdicts=verdicts,

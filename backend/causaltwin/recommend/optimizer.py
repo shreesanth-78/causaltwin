@@ -13,7 +13,8 @@ from causaltwin.model import Intervention, StructuralModel
 from causaltwin.recommend.levers import DEFAULT_LEVERS, Lever
 
 DEFAULT_TARGET = 0.05
-WARMUP = 60
+DETECTION_DELAY = 5  # minutes from incident start until the decision is made
+LEVEL_LOOKBACK = 15  # minutes of pre-decision telemetry used for "current" lever levels
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,32 @@ def _context_df(context: CausalFrame | pd.DataFrame) -> pd.DataFrame:
     return context.data if isinstance(context, CausalFrame) else context
 
 
+def decision_point(window: tuple[int, int], decision_time: int | None = None) -> int:
+    """Decision time: ``window[0] + DETECTION_DELAY`` unless given; must lie in the window."""
+    t_d = window[0] + DETECTION_DELAY if decision_time is None else int(decision_time)
+    if not window[0] < t_d < window[1]:
+        raise ValueError(f"decision_time {t_d} must lie inside the incident window {window}")
+    return t_d
+
+
+def known_at(context: CausalFrame | pd.DataFrame, decision_time: int) -> pd.DataFrame:
+    """The context as known at ``decision_time``.
+
+    Rows from ``decision_time`` on are replaced by the last observed row (persistence), so
+    nothing observed after the decision can influence it.
+    """
+    if decision_time < 1:
+        raise ValueError("decision_time must leave at least one observed row")
+    df = _context_df(context).copy()
+    df.iloc[decision_time:] = df.iloc[decision_time - 1].to_numpy()
+    return df
+
+
+def level_window(decision_time: int) -> tuple[int, int]:
+    """Pre-decision span over which a lever's current level is measured."""
+    return (max(0, decision_time - LEVEL_LOOKBACK), decision_time)
+
+
 def current_levels(
     context: CausalFrame | pd.DataFrame, window: tuple[int, int], levers: Sequence[Lever]
 ) -> dict[str, float]:
@@ -110,23 +137,30 @@ def recommend(
     seed: int | None = None,
     grid_size: int = 6,
     refine_steps: int = 3,
-    warmup: int = WARMUP,
+    decision_time: int | None = None,
 ) -> Recommendation:
-    """Cheapest intervention whose predicted ``P(outage)`` over ``window`` is <= ``target``."""
+    """Cheapest intervention, acting from ``decision_time`` to the end of the incident
+    ``window``, whose predicted ``P(outage)`` over that span is <= ``target``.
+
+    Only telemetry observed before ``decision_time`` is used (see :func:`known_at`).
+    """
     if model.outcome is None:
         raise ValueError("Model has no outcome variable")
     seed = model.seed if seed is None else seed
+    t_d = decision_point(window, decision_time)
+    action = (t_d, int(window[1]))
+    known = known_at(context, t_d)
     levers = [lv for lv in levers if lv.variable in model.variables]
-    current = current_levels(context, window, levers)
-    start = max(model.max_lag, window[0] - warmup)
+    current = current_levels(known, level_window(t_d), levers)
+    start = max(model.max_lag, t_d)
 
     def evaluate(settings_list: list[list[tuple[Lever, float]]]) -> list[float]:
         specs = [
-            [Intervention(lv.variable, x, window[0], window[1]) for lv, x in st]
+            [Intervention(lv.variable, x, action[0], action[1]) for lv, x in st]
             for st in settings_list
         ]
-        results = model.rollout_many(context, specs, start, window[1], n_runs, seed)
-        return [r.outage_probability(window) for r in results]
+        results = model.rollout_many(known, specs, start, action[1], n_runs, seed)
+        return [r.outage_probability(action) for r in results]
 
     risk_before = evaluate([[]])[0]
 
@@ -137,7 +171,10 @@ def recommend(
         cand = make_candidate(st, current, r)
         evaluated[cand.settings] = cand
 
-    # Bisection towards the gentlest passing setting of each continuous lever.
+    # Bisection towards the gentlest passing setting of each continuous lever. All levers
+    # advance together, one batched rollout per round: every lane of a batch is independent,
+    # so this gives exactly the per-lever results.
+    brackets: dict[str, list] = {}
     for lv in levers:
         if lv.kind != "continuous":
             continue
@@ -157,15 +194,20 @@ def recommend(
             < lv.magnitude(good, current[lv.variable])
         ]
         bad = failing[-1].settings[0][1] if failing else lv.clip(current[lv.variable])
-        for _ in range(refine_steps):
-            mid = (good + bad) / 2
-            r = evaluate([[(lv, mid)]])[0]
-            cand = make_candidate([(lv, mid)], current, r)
+        brackets[lv.variable] = [lv, good, bad]
+    for _ in range(refine_steps):
+        if not brackets:
+            break
+        entries = list(brackets.values())
+        mids = [(good + bad) / 2 for _, good, bad in entries]
+        risks = evaluate([[(e[0], mid)] for e, mid in zip(entries, mids, strict=True)])
+        for entry, mid, r in zip(entries, mids, risks, strict=True):
+            cand = make_candidate([(entry[0], mid)], current, r)
             evaluated[cand.settings] = cand
             if r <= target:
-                good = mid
+                entry[1] = mid
             else:
-                bad = mid
+                entry[2] = mid
 
     singles = list(evaluated.values())
     combos_tried = False
@@ -204,7 +246,7 @@ def recommend(
     )
     return Recommendation(
         method="causal",
-        window=(int(window[0]), int(window[1])),
+        window=action,
         target=target,
         risk_before=risk_before,
         best=best,
@@ -215,6 +257,8 @@ def recommend(
             "n_runs": n_runs,
             "seed": seed,
             "combination_tried": combos_tried,
+            "incident_window": [int(window[0]), int(window[1])],
+            "decision_time": t_d,
             "current_levels": {k: round(v, 4) for k, v in current.items()},
             "risk_reduction": round(float(np.clip(risk_before - best.risk, -1, 1)), 4),
         },

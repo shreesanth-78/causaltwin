@@ -158,7 +158,8 @@ def test_recommend_with_naive_and_judge(model):
     assert body["naive"]["details"]["shap_ranking"]
     assert {v["method"] for v in body["verdicts"]} == {"causal", "naive"}
     assert all(
-        v["verdict"] in {"prevented", "mitigated", "ineffective", "trap"} for v in body["verdicts"]
+        v["verdict"] in {"prevented", "mitigated", "ineffective", "trap", "no_incident"}
+        for v in body["verdicts"]
     )
     assert client.post("/api/recommend", json=req).json() == body  # deterministic
 
@@ -169,3 +170,14 @@ def test_recommend_validation(model):
     assert client.post("/api/recommend", json=base | {"scenario": "baseline"}).status_code == 422
     missing = {"model_id": "model_x", "scenario": "config_push"}
     assert client.post("/api/recommend", json=missing).status_code == 404
+
+
+def test_recommend_returns_no_ground_truth_unless_asked(model):
+    req = {"model_id": model["id"], "scenario": "config_push", "n_runs": 3, "detection_delay": 7}
+    body = client.post("/api/recommend", json=req).json()
+    assert body["verdicts"] is None
+    assert body["decision_time"] == 1100 + 7
+    assert body["causal"]["window"] == [1107, 1180]
+    assert body["causal"]["details"]["decision_time"] == 1107
+    too_late = req | {"detection_delay": 200}
+    assert client.post("/api/recommend", json=too_late).status_code == 422

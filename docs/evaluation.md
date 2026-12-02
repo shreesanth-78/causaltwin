@@ -11,52 +11,118 @@ How CausalTwin is evaluated against the ground-truth simulator. Definitions are 
 
 ## Intervention Court (Phase 4)
 
-Design: `methodology.md` §4.4. Both recommenders see the same incident context and propose
-one intervention, applied over the incident window. The ground-truth simulator then decides
-what actually happens. Regenerate with `make eval` (writes `evaluation/court_report.json`).
+Design: `methodology.md` §4.4. Regenerate with `make eval`, which writes
+`evaluation/court_report.json`. The report depends only on `settings.random_seed`: two
+consecutive runs produce byte-identical files, and the result does not depend on the number
+of worker processes.
 
-**Setup**
+### Protocol
 
-- **Incidents:** 4 scenarios × N = 10 seeds (42–51) = 40, each a jittered copy of its
-  template (magnitudes × U(0.8, 1), shifted ±60 min).
-- **Target:** true `P(outage)` ≤ 0.05 over the incident window.
-- **Judging:** 30 true-simulator runs per arm. 4 incidents (mild bad deploys) never breached
-  the target and are excluded as `no_incident`, so **n = 36**.
+1. **Incidents:** 4 scenarios × N = 10 seeds (42–51) = **40 incidents**. Each is a jittered
+   copy of its template: magnitudes × U(0.8, 1), shifted ±60 min.
+2. **Decision time:** `t_d = incident start + 5 min`. Both recommenders see only the observed
+   telemetry (run 0) *before* `t_d`. Later rows are replaced by the last observed value, so
+   when an incident ends and what happens next are hidden.
+3. **Action:** each recommender proposes one intervention, applied over `[t_d, incident end)`.
+4. **Judgement:** only after both recommendations are fixed, the ground-truth simulator runs
+   the incident with no action and with each intervention (30 runs, same seed). The true
+   `P(outage)` is measured over `[t_d, incident end)`.
 
-### Overall (n = 36)
+**Isolation from ground truth.** The recommenders never receive the simulator's equations,
+noise, hidden state or any intervention outcome. `recommend/optimizer.py` and `baseline/` do
+not import the simulator. True outcomes are computed only by `court.judge` after the
+decision, and by `POST /recommend` only when `judge = true` is requested. Tests
+(`test_*_ignores_post_decision_telemetry`) check that scrambling all telemetry from `t_d`
+onwards leaves both recommendations unchanged.
 
-| Method | Prevented | Mitigated (≥ 50 %) | Trap | Mean true reduction | Root-cause lever | Mean cost |
-|---|---|---|---|---|---|---|
-| **Causal optimizer** | **100 %** | **100 %** | **0 %** | **0.505** | 61 % | 2.46 |
-| Naive XGBoost + SHAP | 44 % | 44 % | 56 % | 0.268 | 0 % | 2.04 |
+### Verdicts and `no_incident`
+
+| Verdict | Condition (true risk over `[t_d, incident end)`, target 0.05) |
+|---|---|
+| prevented | with the action, true `P(outage)` ≤ 0.05 |
+| mitigated | reduced by ≥ 50 % but still above 0.05 |
+| trap | reduced by < 0.02 (no effect) or increased |
+| ineffective | anything else |
+| **no_incident** | **without any action** the true `P(outage)` is already ≤ 0.05 |
+
+A `no_incident` incident has nothing to prevent, so any recommendation would count as
+"prevented". It depends only on the no-action true risk, so it is the same for both methods.
+These incidents are excluded from every rate and reported separately in the report: top-level
+`total_incidents`, `evaluated_incidents` and `no_incident_count`, the same per scenario, and
+`n` / `n_no_incident` per method.
+
+In this run all four come from `bad_deploy` (seeds 43, 44, 46 and 51). With magnitudes scaled
+down to 0.8–0.9, the memory leak never pushes GC pauses past the SLO.
+
+| | Total | Evaluated | no_incident |
+|---|---|---|---|
+| All | **40** | **36** | **4** |
+| bad_deploy | 10 | 6 | 4 |
+| config_push | 10 | 10 | 0 |
+| traffic_spike | 10 | 10 | 0 |
+| compound | 10 | 10 | 0 |
+
+### Overall (36 evaluated incidents)
+
+| Method | Prevented | Trap | Mean true reduction | Root-cause lever | Mean cost |
+|---|---|---|---|---|---|
+| **Causal optimizer** | **100 %** | **0 %** | **0.516** | 44 % | 1.98 |
+| Naive XGBoost + SHAP | 61 % | 39 % | 0.351 | 0 % | 1.79 |
+
+No recommendation of either method was "mitigated" or "ineffective": every one either
+prevented the outage or had no effect.
 
 ### By scenario
 
 | Scenario | n | Causal: prevented / trap | Causal levers | Naive: prevented / trap | Naive levers |
 |---|---|---|---|---|---|
 | bad_deploy | 6 | 100 % / 0 % | `deploy` ×6 | 0 % / 100 % | `cache_hit_rate` ×6 |
-| config_push | 10 | 100 % / 0 % | `config_push` ×10 | 0 % / 100 % | `cpu_util` ×10 |
-| traffic_spike | 10 | 100 % / 0 % | `traffic_spike` ×6, `cache_hit_rate` ×4 | 100 % / 0 % | `cache_hit_rate` ×10 |
-| compound | 10 | 100 % / 0 % | `db_connections` ×10 | 60 % / 40 % | `cache_hit_rate` ×6, `cpu_util` ×4 |
+| config_push | 10 | 100 % / 0 % | `db_connections` ×6, `config_push` ×4 | 20 % / 80 % | `cpu_util` ×8, `cache_hit_rate` ×2 |
+| traffic_spike | 10 | 100 % / 0 % | `traffic_spike` ×6, `db_connections` ×4 | 100 % / 0 % | `cache_hit_rate` ×10 |
+| compound | 10 | 100 % / 0 % | `db_connections` ×10 | 100 % / 0 % | `cache_hit_rate` ×10 |
 
-Mean true risk before action: 0.13 (bad deploy), 0.62 (config push), 0.73 (traffic spike),
-0.39 (compound).
+Mean true risk without action, over `[t_d, incident end)`: 0.13 (bad deploy),
+0.64 (config push), 0.73 (traffic spike), 0.41 (compound).
 
 ### Why the naive baseline falls into the trap
 
-The SHAP ranking (mean |SHAP| on the incident window) has nearly the same shape whatever the
-cause. For example, at seed 47:
+The SHAP ranking (mean |SHAP| on the incident minutes before `t_d`) has nearly the same
+shape whatever the cause. For example, at seed 47:
 
 | Incident | Top features (mean \|SHAP\|) | Chosen lever |
 |---|---|---|
-| bad_deploy | error_rate 5.7, cache_hit_rate 1.05, cpu_util 0.86, gc_pause_ms 0.56 | cache_hit_rate |
-| config_push | error_rate 8.2, db_latency_ms 0.81, cpu_util 0.76, api_latency_ms 0.60 | cpu_util |
-| traffic_spike | error_rate 8.3, cache_hit_rate 1.16, db_latency_ms 0.78, api_latency_ms 0.63 | cache_hit_rate |
-| compound | error_rate 7.0, api_latency_ms 0.70, db_latency_ms 0.63, cache_hit_rate 0.59 | cache_hit_rate |
+| bad_deploy | error_rate 5.73, cache_hit_rate 1.27, cpu_util 0.83, api_latency_ms 0.63 | cache_hit_rate |
+| config_push | error_rate 7.69, cpu_util 0.82, cache_hit_rate 0.77, traffic_rps 0.75 | cpu_util |
+| traffic_spike | error_rate 8.48, cache_hit_rate 1.25, db_latency_ms 0.63, api_latency_ms 0.62 | cache_hit_rate |
+| compound | error_rate 5.59, cache_hit_rate 1.46, api_latency_ms 0.73, gc_pause_ms 0.45 | cache_hit_rate |
 
-The classifier learns what *accompanies* outages, symptoms first. Moving the
-highest-ranked actionable feature back to "normal" helps only when that feature also happens
-to lie on the incident's causal path. In the bad deploy the cache is already healthy, so the
-change does nothing. In the config push, CPU is merely correlated with outages through
-traffic.
+The classifier learns what *accompanies* outages, symptoms first. Moving the highest-ranked
+actionable feature back to "normal" helps only when that feature also happens to lie on the
+incident's causal path:
 
+- **Wrong path:** warming the cache does nothing in a bad deploy (6/6 traps). Scaling CPU
+  does nothing in a config push (8/10 traps).
+- **Right by coincidence:** in the DB-bound incidents (traffic spike, compound), warming the
+  cache is a genuine fix.
+
+### Change from the first Phase 4 run (look-ahead removed)
+
+The first run (PR #5) let both recommenders read the telemetry of the *whole* incident
+window. They could see when the incident would end and what the metrics would do after the
+decision, and they acted from the incident start. The cleanup audit replaced this with the
+decision-time protocol above. Results under the old protocol, kept for reference:
+
+| Protocol | Causal: prevented / trap | Naive: prevented / trap |
+|---|---|---|
+| Look-ahead (superseded) | 100 % / 0 % | 44 % / 56 % |
+| **Decision time, t_d = start + 5 min (current)** | **100 % / 0 %** | **61 % / 39 %** |
+
+Removing the look-ahead did not change the causal result.
+
+The naive baseline improved, mostly in compound incidents. When it only sees the first
+minutes, its SHAP ranking favours `cache_hit_rate`, which is a genuine fix there. With the
+full window it had sometimes picked `cpu_util`.
+
+The causal optimizer now more often chooses a small DB-pool change over reverting the config.
+It uses the 15 minutes before `t_d` for current levels, where the pool is still far from
+saturated, so the change is cheap. This is also why its root-cause rate fell from 61 % to 44 %.
