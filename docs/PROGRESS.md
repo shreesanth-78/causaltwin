@@ -1,17 +1,17 @@
 # CausalTwin — Progress
 
-| Phase | Scope | Status |
-|---|---|---|
-| 0 | Repo, tooling, backend/frontend scaffold, CI | ✅ Complete (2026-12-02) |
-| 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | ✅ Complete (2026-12-02) |
-| 2 | Ingest + causal discovery (PCMCI+ / PC / Granger), graph evaluation | ✅ Complete (2026-12-02) — graph F1 0.70 |
-| 3 | Learned structural model, `do()` what-if, graph fusion/stability, API | ✅ Complete (2026-12-02) — what-if direction accuracy 0.79 |
-| 4 | Recommendation engine + Correlation Trap (Intervention Court) | ✅ Complete (2026-12-02) — prevented 100 % vs naive 44 % |
-| 5 | Confidence scoring and uncertainty | Not started |
-| 6 | Explanation / narration layer | Not started |
-| 7 | Evaluation harness (graph recovery, RCA accuracy, fix quality) | Not started |
-| 8 | Containerization (Docker) and packaging | Not started |
-| 9 | Demo polish, docs, final submission | Not started |
+| Phase | Scope | Status | Delivered in / notes |
+|---|---|---|---|
+| 0 | Repo, tooling, backend + frontend scaffold, CI | ✅ Complete (2026-12-02) | PR #1, tag `phase-0-complete` |
+| 1 | Ground-truth simulator and incident scenarios | ✅ Complete (2026-12-02) | PR #2, `phase-1-complete` |
+| 2 | Ingest + causal discovery + graph evaluation | ✅ Complete (2026-12-02): graph F1 0.70 | PR #3, `phase-2-complete`. **Ingest** (`ingest/`, planned as its own phase) and **discovery** (`discovery/`) were both delivered here |
+| 3 | Learned structural model, `do()` what-if, graph fusion | ✅ Complete (2026-12-02): what-if direction accuracy 0.79 | PR #4, `phase-3-complete`. **Initial API routes** (scenarios, truth graph, discovery, stability, fusion, model, what-if) were delivered here |
+| 4 | Recommendation engine and the Correlation Trap | ✅ Complete (2026-12-02): prevented 100 % vs naive 61 % | PR #5, `phase-4-complete` (`POST /recommend`, `make eval`); decision-time isolation, incident counts and faster court in the Phase 4 cleanup PR |
+| 5 | Confidence & Drift | Not started | |
+| 6 | Streaming API & Dashboard | Not started | |
+| 7 | Grounded Explanation & Scoreboard | Not started | |
+| 8 | Hardening, Docs & Deploy | Not started | Docker lands here |
+| 9 | Demo & Submission | Not started | |
 
 ## Phase 0 checklist
 
@@ -79,11 +79,29 @@
       (prevented / mitigated / trap / ineffective / no_incident), per-scenario summaries
 - [x] API `POST /recommend` (causal + naive, optional ground-truth verdicts); `make eval`
       runs the court
-- [x] **Intervention Court, N = 10 seeds × 4 scenarios (36 real incidents): causal optimizer
-      prevented 100 % with 0 % traps (mean true risk reduction 0.505); naive XGBoost + SHAP
-      prevented 44 % with 56 % traps (0.268).** Naive scales CPU in every config push and
-      warms an already-healthy cache in every bad deploy.
+- [x] Intervention Court, first run (PR #5): causal 100 % prevented, 0 % traps; naive 44 % /
+      56 %. Both recommenders could read the whole incident window, which is superseded below.
 - [x] CI green on PR, merged, tagged `phase-4-complete`
+
+### Phase 4 cleanup
+
+- [x] Audit: working tree clean; no scratch scripts in the repo; `evaluation/` holds only
+      `court_report.json`. Merged phase branches identified for deletion.
+- [x] **Isolation:** recommenders decide at `t_d = incident start + 5 min` from telemetry
+      before `t_d` only (`optimizer.known_at`). No simulator state or outcomes are used;
+      tests scramble post-decision telemetry and check the recommendations do not change.
+      `POST /recommend` returns ground-truth verdicts only when `judge = true`.
+- [x] `no_incident` defined precisely (methodology §4.4, evaluation.md). The report now
+      carries `total_incidents` / `evaluated_incidents` / `no_incident_count`, overall and
+      per scenario.
+- [x] Faster court with identical results: bisection rounds batched across levers, plus
+      incident-parallel workers (`--workers`, default 4). `make eval` takes ≈ 3 min, against
+      ≈ 18 min of serial compute before. Two consecutive runs are byte-identical, and the
+      result does not depend on the worker count (tested).
+- [x] **Intervention Court, decision-time protocol (current): 40 incidents, 36 evaluated,
+      4 `no_incident`. Causal optimizer prevented 100 % with 0 % traps (mean true reduction
+      0.516); naive XGBoost + SHAP prevented 61 % with 39 % traps (0.351).** Naive warms an
+      already-healthy cache in every bad deploy and mostly scales CPU in config pushes.
 
 ## Notes
 

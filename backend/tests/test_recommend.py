@@ -8,12 +8,15 @@ from causaltwin.ingest import CausalFrame, from_simulation
 from causaltwin.model import StructuralModel
 from causaltwin.recommend import (
     DEFAULT_LEVERS,
+    DETECTION_DELAY,
     ROOT_CAUSES,
     Lever,
     Recommendation,
     Verdict,
     classify,
+    decision_point,
     judge,
+    known_at,
     make_incident,
     recommend,
     run_court,
@@ -262,8 +265,13 @@ def test_summarise_rates():
     assert summarise("m", []).n == 0
 
 
-def test_multi_seed_court_causal_beats_naive_on_config_push(train, baseline):
-    model = StructuralModel.fit(train, TRUTH, "linear", seed=42)
+@pytest.fixture(scope="module")
+def oracle_linear(train):
+    return StructuralModel.fit(train, TRUTH, "linear", seed=42)
+
+
+def test_multi_seed_court_causal_beats_naive_on_config_push(oracle_linear, baseline):
+    model = oracle_linear
     report = run_court(
         model,
         baseline,
@@ -284,3 +292,90 @@ def test_multi_seed_court_causal_beats_naive_on_config_push(train, baseline):
     assert summary["causal"].mean_cost <= summary["naive"].mean_cost
     d = report.to_dict()
     assert set(d["by_scenario"]) == {"config_push"} and len(d["verdicts"]) == 4
+    assert (d["total_incidents"], d["evaluated_incidents"], d["no_incident_count"]) == (2, 2, 0)
+    assert d["by_scenario"]["config_push"]["total_incidents"] == 2
+    assert set(d["by_scenario"]["config_push"]["methods"]) == {"causal", "naive"}
+
+
+# --- isolation: decisions use only telemetry observed before the decision time ------------
+
+
+def scrambled_after(frame, t_d: int, seed: int = 0) -> pd.DataFrame:
+    """Same telemetry before ``t_d``, random garbage from ``t_d`` on."""
+    df = frame.data.copy()
+    rng = np.random.default_rng(seed)
+    df.iloc[t_d:] = rng.uniform(0, 100, size=df.iloc[t_d:].shape)
+    return df
+
+
+def test_known_at_hides_the_future(toy):
+    frame, _ = toy
+    known = known_at(frame, 700)
+    pd.testing.assert_frame_equal(known.iloc[:700], frame.data.iloc[:700])
+    assert (known.iloc[700:] == frame.data.iloc[699]).all().all()
+    with pytest.raises(ValueError):
+        known_at(frame, 0)
+    assert decision_point((600, 780)) == 600 + DETECTION_DELAY
+    with pytest.raises(ValueError):
+        decision_point((600, 780), 600)
+    with pytest.raises(ValueError):
+        decision_point((600, 780), 780)
+
+
+def test_causal_recommendation_ignores_post_decision_telemetry(toy):
+    frame, model = toy
+    window, t_d = (700, 760), 705
+    a = recommend(model, frame, window, levers=TOY_LEVERS, n_runs=5, seed=3, decision_time=t_d)
+    b = recommend(
+        model,
+        scrambled_after(frame, t_d),
+        window,
+        levers=TOY_LEVERS,
+        n_runs=5,
+        seed=3,
+        decision_time=t_d,
+    )
+    assert a.to_dict() == b.to_dict()
+    assert a.window == (t_d, 760) and a.details["decision_time"] == t_d
+
+
+def test_naive_recommendation_ignores_post_decision_telemetry(baseline):
+    incident = make_incident("config_push", 42)
+    window = incident.incident_window
+    t_d = window[0] + DETECTION_DELAY
+    context = from_simulation(simulate(incident, 42))
+    a = baseline.recommend(context, window, decision_time=t_d)
+    b = baseline.recommend(scrambled_after(context, t_d), window, decision_time=t_d)
+    assert a.to_dict() == b.to_dict()
+    assert a.window == (t_d, window[1])
+
+
+def test_court_does_not_depend_on_worker_count(oracle_linear, baseline):
+    kwargs = dict(
+        scenarios=["traffic_spike"], n_seeds=2, base_seed=7, n_runs_model=4, n_runs_judge=4
+    )
+    serial = run_court(oracle_linear, baseline, workers=1, **kwargs)
+    parallel = run_court(oracle_linear, baseline, workers=2, **kwargs)
+    assert serial.to_dict() == parallel.to_dict()
+
+
+def test_report_counts_no_incident_once_per_incident():
+    def v(method, incident, verdict):
+        return Verdict(method, incident, "s", 0, (), (), 0.0, 0, 0, 0.01, 0.01, verdict, False)
+
+    from causaltwin.recommend import CourtReport
+
+    report = CourtReport(
+        (0,),
+        ("s",),
+        0.05,
+        (
+            v("causal", "a", "no_incident"),
+            v("naive", "a", "no_incident"),
+            v("causal", "b", "prevented"),
+            v("naive", "b", "trap"),
+        ),
+    )
+    c = report.counts()
+    assert (c.total_incidents, c.evaluated_incidents, c.no_incident_count) == (2, 1, 1)
+    assert report.summary()["causal"].n == 1 and report.summary()["causal"].n_no_incident == 1

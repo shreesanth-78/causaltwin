@@ -1,5 +1,10 @@
 """Intervention Court: judge recommendations in the ground-truth simulator over N seeded
-incidents (methodology section 4.4)."""
+incidents (methodology section 4.4).
+
+Isolation: recommenders only receive the observed telemetry of run 0 *before the decision
+time* (``optimizer.known_at``). The true simulator is consulted only here, in :func:`judge`,
+after every recommendation has been made.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +17,12 @@ import numpy as np
 from causaltwin.ingest import from_simulation
 from causaltwin.model import StructuralModel
 from causaltwin.recommend.levers import ROOT_CAUSES
-from causaltwin.recommend.optimizer import DEFAULT_TARGET, Recommendation, recommend
+from causaltwin.recommend.optimizer import (
+    DEFAULT_TARGET,
+    DETECTION_DELAY,
+    Recommendation,
+    recommend,
+)
 from causaltwin.simulator import Intervention as SimIntervention
 from causaltwin.simulator import Scenario, get_scenario, simulate
 
@@ -63,6 +73,7 @@ class Verdict:
     true_risk_after: float
     verdict: str
     root_cause: bool
+    window: tuple[int, int] = (0, 0)  # judged span = [decision time, incident end)
 
     @property
     def true_reduction(self) -> float:
@@ -80,6 +91,7 @@ class Verdict:
             "incident": self.incident,
             "scenario": self.scenario,
             "seed": self.seed,
+            "window": list(self.window),
             "levers": list(self.levers),
             "settings": [{"variable": v, "value": round(x, 4)} for v, x in self.settings],
             "cost": round(self.cost, 4),
@@ -94,8 +106,13 @@ class Verdict:
 
 
 def classify(before: float, after: float, target: float = DEFAULT_TARGET) -> str:
+    """Verdict from the true risk without action (``before``) and with it (``after``).
+
+    ``no_incident``: the incident never breached the target over the judged span without
+    any action (true ``P(outage) <= target``), so there was nothing to prevent.
+    """
     if before <= target:
-        return "no_incident"  # the incident never breached the target; nothing to prevent
+        return "no_incident"
     if after <= target:
         return "prevented"
     reduction = before - after
@@ -115,8 +132,11 @@ def judge(
     n_runs: int = 30,
     target: float = DEFAULT_TARGET,
 ) -> Verdict:
-    """Apply ``rec`` in the true simulator and classify the outcome."""
-    window = incident.incident_window
+    """Apply ``rec`` in the true simulator over its action window and classify the outcome.
+
+    ``true_before`` must be the no-action true risk over the same window (``rec.window``).
+    """
+    window = rec.window
     if rec.best is None:
         after = true_before
         settings: tuple[tuple[str, float], ...] = ()
@@ -141,6 +161,7 @@ def judge(
         true_risk_after=after,
         verdict=classify(true_before, after, target),
         root_cause=bool(set(levers) & ROOT_CAUSES.get(scenario, frozenset())),
+        window=(int(window[0]), int(window[1])),
     )
 
 
@@ -200,14 +221,40 @@ def summarise(method: str, verdicts: Sequence[Verdict]) -> MethodSummary:
 
 
 @dataclass(frozen=True)
+class IncidentCounts:
+    total_incidents: int
+    evaluated_incidents: int
+    no_incident_count: int
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            "total_incidents": self.total_incidents,
+            "evaluated_incidents": self.evaluated_incidents,
+            "no_incident_count": self.no_incident_count,
+        }
+
+
+@dataclass(frozen=True)
 class CourtReport:
     seeds: tuple[int, ...]
     scenarios: tuple[str, ...]
     target: float
     verdicts: tuple[Verdict, ...]
+    detection_delay: int = DETECTION_DELAY
 
     def methods(self) -> list[str]:
         return sorted({v.method for v in self.verdicts})
+
+    def counts(self, scenario: str | None = None) -> IncidentCounts:
+        """Incident-level counts. ``no_incident`` depends only on the no-action true risk,
+        so it is the same for every method."""
+        by_incident: dict[str, bool] = {}
+        for v in self.verdicts:
+            if scenario is None or v.scenario == scenario:
+                by_incident[v.incident] = v.verdict == "no_incident"
+        total = len(by_incident)
+        skipped = sum(by_incident.values())
+        return IncidentCounts(total, total - skipped, skipped)
 
     def summary(self, scenario: str | None = None) -> dict[str, MethodSummary]:
         rows = [v for v in self.verdicts if scenario is None or v.scenario == scenario]
@@ -218,12 +265,60 @@ class CourtReport:
             "seeds": list(self.seeds),
             "scenarios": list(self.scenarios),
             "target": self.target,
+            "detection_delay": self.detection_delay,
+            **self.counts().to_dict(),
             "overall": {m: s.to_dict() for m, s in self.summary().items()},
             "by_scenario": {
-                sc: {m: s.to_dict() for m, s in self.summary(sc).items()} for sc in self.scenarios
+                sc: {
+                    **self.counts(sc).to_dict(),
+                    "methods": {m: s.to_dict() for m, s in self.summary(sc).items()},
+                }
+                for sc in self.scenarios
             },
             "verdicts": [v.to_dict() for v in self.verdicts],
         }
+
+
+# --- running the court -----------------------------------------------------------------
+
+_WORKER: dict[str, object] = {}
+
+
+def _init_worker(model: StructuralModel, baseline) -> None:
+    _WORKER["model"] = model
+    _WORKER["baseline"] = baseline
+
+
+def _court_incident(
+    model: StructuralModel,
+    baseline,
+    scenario: str,
+    seed: int,
+    target: float,
+    n_runs_model: int,
+    n_runs_judge: int,
+    detection_delay: int,
+) -> list[Verdict]:
+    incident = make_incident(scenario, seed)
+    window = incident.incident_window
+    t_d = window[0] + detection_delay
+    observed = simulate(incident, seed, n_runs_judge)
+    context = from_simulation(observed, run=0)
+
+    # 1. Decide (observed telemetry only; see optimizer.known_at).
+    recs = [
+        recommend(model, context, window, target, n_runs=n_runs_model, seed=seed, decision_time=t_d)
+    ]
+    if baseline is not None:
+        recs.append(baseline.recommend(context, window, target, decision_time=t_d))
+
+    # 2. Judge in the true simulator.
+    true_before = observed.outage_probability((t_d, window[1]))
+    return [judge(r, incident, scenario, seed, true_before, n_runs_judge, target) for r in recs]
+
+
+def _court_task(args: tuple) -> list[Verdict]:
+    return _court_incident(_WORKER["model"], _WORKER["baseline"], *args)
 
 
 def run_court(
@@ -235,27 +330,37 @@ def run_court(
     target: float = DEFAULT_TARGET,
     n_runs_model: int = 20,
     n_runs_judge: int = 30,
+    detection_delay: int = DETECTION_DELAY,
+    workers: int = 1,
 ) -> CourtReport:
     """Recommend with the causal optimizer (and the naive baseline, if given) on every
-    seeded incident and judge each recommendation in the true simulator."""
+    seeded incident and judge each recommendation in the true simulator.
+
+    Incidents are independent, so ``workers > 1`` runs them in parallel processes; the
+    report is identical for any number of workers.
+    """
     if base_seed is None:
         from causaltwin.config import get_settings
 
         base_seed = get_settings().random_seed
+    if detection_delay < 1:
+        raise ValueError("detection_delay must be >= 1")
     seeds = tuple(base_seed + i for i in range(n_seeds))
-    verdicts: list[Verdict] = []
-    for scenario in scenarios:
-        for seed in seeds:
-            incident = make_incident(scenario, seed)
-            window = incident.incident_window
-            observed = simulate(incident, seed, n_runs_judge)
-            true_before = observed.outage_probability(window)
-            context = from_simulation(observed, run=0)
-            recs = [recommend(model, context, window, target, n_runs=n_runs_model, seed=seed)]
-            if baseline is not None:
-                recs.append(baseline.recommend(context, window, target))
-            for rec in recs:
-                verdicts.append(
-                    judge(rec, incident, scenario, seed, true_before, n_runs_judge, target)
-                )
-    return CourtReport(seeds, tuple(scenarios), target, tuple(verdicts))
+    tasks = [
+        (scenario, seed, target, n_runs_model, n_runs_judge, detection_delay)
+        for scenario in scenarios
+        for seed in seeds
+    ]
+    if workers <= 1 or len(tasks) <= 1:
+        results = [_court_incident(model, baseline, *task) for task in tasks]
+    else:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(
+            max_workers=min(workers, len(tasks)),
+            initializer=_init_worker,
+            initargs=(model, baseline),
+        ) as pool:
+            results = list(pool.map(_court_task, tasks))
+    verdicts = tuple(v for batch in results for v in batch)
+    return CourtReport(seeds, tuple(scenarios), target, verdicts, detection_delay)

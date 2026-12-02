@@ -15,6 +15,9 @@ from causaltwin.recommend.optimizer import (
     DEFAULT_TARGET,
     Recommendation,
     current_levels,
+    decision_point,
+    known_at,
+    level_window,
     make_candidate,
 )
 
@@ -80,45 +83,55 @@ class NaiveBaseline:
         window: tuple[int, int],
         target: float = DEFAULT_TARGET,
         levers: Sequence[Lever] = DEFAULT_LEVERS,
+        decision_time: int | None = None,
     ) -> Recommendation:
-        """Set the top-SHAP actionable feature to its healthy (median non-outage) level."""
-        df = context.data if isinstance(context, CausalFrame) else context
-        seg = df.iloc[window[0] : window[1]]
+        """Set the top-SHAP actionable feature to its healthy (median non-outage) level.
+
+        SHAP is computed on the incident minutes observed before ``decision_time`` only.
+        """
+        t_d = decision_point(window, decision_time)
+        action = (t_d, int(window[1]))
+        known = known_at(context, t_d)
+        seg = known.iloc[window[0] : t_d]
         ranking = self.shap_ranking(seg)
         by_name = {lv.variable: lv for lv in levers}
-        current = current_levels(df, window, levers)
+        current = current_levels(known, level_window(t_d), levers)
         risk_before = float(self.predict_proba(seg).mean())
 
         chosen = next(((f, s) for f, s in ranking if f in by_name), None)
         if chosen is None:
-            return Recommendation("naive", window, target, risk_before, None, False)
+            return Recommendation("naive", action, target, risk_before, None, False)
+
+        def naive_risk(lv: Lever, value: float) -> float:
+            # Risk as the predictive model sees it: the same minutes with the feature moved
+            # to its healthy level (no causal propagation -- this is the trap).
+            moved = seg.copy()
+            moved[lv.variable] = value
+            return float(self.predict_proba(moved).mean())
+
         lever = by_name[chosen[0]]
         value = lever.clip(self.healthy[lever.variable])
-        # Predicted risk as the predictive model sees it: the same minutes with the feature
-        # moved to its healthy level (no causal propagation -- this is the trap).
-        moved = seg.copy()
-        moved[lever.variable] = value
-        risk_after = float(self.predict_proba(moved).mean())
-        best = make_candidate([(lever, value)], current, risk_after)
+        best = make_candidate([(lever, value)], current, naive_risk(lever, value))
         alternatives = []
         for f, _ in ranking:
             if f in by_name and f != lever.variable:
                 lv = by_name[f]
-                alternatives.append(
-                    make_candidate([(lv, lv.clip(self.healthy[f]))], current, np.nan)
-                )
+                x = lv.clip(self.healthy[f])
+                alternatives.append(make_candidate([(lv, x)], current, naive_risk(lv, x)))
         return Recommendation(
             method="naive",
-            window=(int(window[0]), int(window[1])),
+            window=action,
             target=target,
             risk_before=risk_before,
             best=best,
-            meets_target=risk_after <= target,
+            meets_target=best.risk <= target,
             alternatives=tuple(alternatives),
             details={
                 "shap_ranking": [{"feature": f, "mean_abs_shap": round(s, 6)} for f, s in ranking],
                 "top_feature": ranking[0][0],
                 "chosen_lever": lever.variable,
+                "incident_window": [int(window[0]), int(window[1])],
+                "decision_time": t_d,
                 "skipped_non_actionable": [
                     f for f, _ in ranking[: [f for f, _ in ranking].index(lever.variable)]
                 ],

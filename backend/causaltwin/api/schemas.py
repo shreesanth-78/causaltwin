@@ -166,8 +166,15 @@ class RecommendRequest(BaseModel):
     incident_seed: int | None = Field(
         None, description="Jitter the scenario into a seeded incident (Intervention Court)"
     )
+    detection_delay: int = Field(
+        5, ge=1, le=600, description="Minutes after incident start when the decision is made"
+    )
     compare_naive: bool = True
-    judge: bool = False
+    judge: bool = Field(
+        False,
+        description="Evaluation only: also run both recommendations in the ground-truth "
+        "simulator and return verdicts. Never used to make the recommendation.",
+    )
     judge_runs: int = Field(30, ge=1, le=500)
 
 
@@ -176,6 +183,7 @@ class RecommendOut(BaseModel):
     scenario: str
     incident: str
     window: tuple[int, int]
+    decision_time: int
     causal: dict[str, Any]
     naive: dict[str, Any] | None = None
     verdicts: list[dict[str, Any]] | None = None
