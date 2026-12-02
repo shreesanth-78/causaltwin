@@ -7,7 +7,7 @@
 | 2 | Ingest + causal discovery + graph evaluation | ✅ Complete (2026-12-02): graph F1 0.70 | PR #3, `phase-2-complete`. **Ingest** (`ingest/`, planned as its own phase) and **discovery** (`discovery/`) were both delivered here |
 | 3 | Learned structural model, `do()` what-if, graph fusion | ✅ Complete (2026-12-02): what-if direction accuracy 0.79 | PR #4, `phase-3-complete`. **Initial API routes** (scenarios, truth graph, discovery, stability, fusion, model, what-if) were delivered here |
 | 4 | Recommendation engine and the Correlation Trap | ✅ Complete (2026-12-02): prevented 100 % vs naive 61 % | PR #5, `phase-4-complete` (`POST /recommend`, `make eval`); decision-time isolation, incident counts and faster court in the Phase 4 cleanup PR |
-| 5 | Confidence & Drift | In progress | |
+| 5 | Confidence & Drift | ✅ Complete (2026-12-02): drift 4/4 detected, 0 false alarms | PR #7, `phase-5-complete` |
 | 6 | Streaming API & Dashboard | Not started | |
 | 7 | Grounded Explanation & Scoreboard | Not started | |
 | 8 | Hardening, Docs & Deploy | Not started | Docker lands here |
@@ -124,7 +124,7 @@
   - Refutation: 14/14 true edges robust, 2/8 false edges flagged.
   - Intervals: 50 % coverage; misses all graph-induced errors.
   - Stability: high-band precision 0.67; low band all true (threshold edges).
-- [ ] CI green on PR, merged, tagged `phase-5-complete`
+- [x] CI green on PR, merged, tagged `phase-5-complete`
 
 ## Notes
 
