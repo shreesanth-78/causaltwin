@@ -1,0 +1,48 @@
+# CausalTwin developer commands.
+# Run `make api` and `make web` in two separate terminals for local development.
+
+ifeq ($(OS),Windows_NT)
+PY := $(subst /,\,$(CURDIR))\casualtwin\Scripts\python.exe
+BOOTSTRAP_PY := py -3.12
+else
+PY := $(CURDIR)/casualtwin/bin/python
+BOOTSTRAP_PY := python3.12
+endif
+
+.PHONY: help setup dev api web test lint eval
+
+help:
+	@echo "setup  - create venv 'casualtwin', install backend[dev] and frontend deps"
+	@echo "api    - run FastAPI backend on http://127.0.0.1:8000 (reload)"
+	@echo "web    - run Vite frontend on http://localhost:5173"
+	@echo "dev    - print how to run api + web together"
+	@echo "test   - run backend tests"
+	@echo "lint   - run ruff (backend) and oxlint (frontend)"
+	@echo "eval   - run evaluation suite (Phase 7)"
+
+setup:
+	$(BOOTSTRAP_PY) -m venv casualtwin
+	"$(PY)" -m pip install --upgrade pip
+	"$(PY)" -m pip install -e "backend[dev]"
+	cd frontend && npm install
+
+dev:
+	@echo "Run these in two terminals:"
+	@echo "  make api"
+	@echo "  make web"
+
+api:
+	cd backend && "$(PY)" -m uvicorn causaltwin.api.main:app --reload --host 127.0.0.1 --port 8000
+
+web:
+	cd frontend && npm run dev
+
+test:
+	cd backend && "$(PY)" -m pytest -q
+
+lint:
+	cd backend && "$(PY)" -m ruff check .
+	cd frontend && npm run lint
+
+eval:
+	@echo "Evaluation harness lands in Phase 7 (see docs/PROGRESS.md)."
