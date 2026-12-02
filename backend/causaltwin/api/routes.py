@@ -173,7 +173,7 @@ def fit_model(req: schemas.ModelRequest) -> schemas.ModelOut:
         else:
             frame = benchmark_frame(disc.seed, disc.n_steps, disc.n_events)
         model = StructuralModel.fit(frame, disc.graph, req.regressor, seed=disc.seed)
-        cached = store.ModelRecord(id_, disc.id, model)
+        cached = store.ModelRecord(id_, disc.id, model, train_frame=frame)
         store.models.put(id_, cached)
     return schemas.ModelOut(
         id=cached.id, discovery_id=cached.discovery_id, summary=cached.model.summary()
@@ -255,4 +255,61 @@ def what_if(req: schemas.WhatIfRequest) -> schemas.WhatIfOut:
         learned=learned,
         truth=truth,
         trajectories=trajectories,
+    )
+
+
+# --- recommendations -------------------------------------------------------------------
+
+
+@router.post("/recommend", response_model=schemas.RecommendOut)
+def recommend_fix(req: schemas.RecommendRequest) -> schemas.RecommendOut:
+    from causaltwin.baseline import NaiveBaseline
+    from causaltwin.recommend import judge, make_incident, recommend
+
+    rec = _model(req.model_id)
+    try:
+        if req.incident_seed is not None:
+            incident = make_incident(req.scenario, req.incident_seed)
+        else:
+            incident = get_scenario(req.scenario)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from None
+    if incident.incident_window is None:
+        raise HTTPException(422, f"Scenario {req.scenario!r} has no incident window")
+    if rec.model.outcome is None:
+        raise HTTPException(422, "Model has no outcome variable")
+
+    seed = _seed(req.seed)
+    window = incident.incident_window
+    observed = simulate(incident, seed, req.judge_runs)
+    context = from_simulation(observed, run=0)
+    causal = recommend(rec.model, context, window, req.target, n_runs=req.n_runs, seed=seed)
+    recs = [causal]
+
+    naive = None
+    if req.compare_naive:
+        if rec.baseline is None:
+            if rec.train_frame is None:
+                raise HTTPException(422, "Model has no training data for the naive baseline")
+            rec.baseline = NaiveBaseline.fit(rec.train_frame, seed=rec.model.seed)
+        naive = rec.baseline.recommend(context, window, req.target)
+        recs.append(naive)
+
+    verdicts = None
+    if req.judge:
+        before = observed.outage_probability(window)
+        base_name = req.scenario
+        verdicts = [
+            judge(r, incident, base_name, seed, before, req.judge_runs, req.target).to_dict()
+            for r in recs
+        ]
+
+    return schemas.RecommendOut(
+        model_id=rec.id,
+        scenario=req.scenario,
+        incident=incident.name,
+        window=(int(window[0]), int(window[1])),
+        causal=causal.to_dict(),
+        naive=naive.to_dict() if naive else None,
+        verdicts=verdicts,
     )

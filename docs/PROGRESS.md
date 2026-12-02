@@ -6,9 +6,9 @@
 | 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | ✅ Complete (2026-12-02) |
 | 2 | Ingest + causal discovery (PCMCI+ / PC / Granger), graph evaluation | ✅ Complete (2026-12-02) — graph F1 0.70 |
 | 3 | Learned structural model, `do()` what-if, graph fusion/stability, API | ✅ Complete (2026-12-02) — what-if direction accuracy 0.79 |
-| 4 | Structural causal model fitting and what-if interventions | Not started |
-| 5 | Minimal-fix recommendation + confidence scoring | Not started |
-| 6 | Correlation / ML baselines and explanation layer | Not started |
+| 4 | Recommendation engine + Correlation Trap (Intervention Court) | ✅ Complete (2026-12-02) — prevented 100 % vs naive 44 % |
+| 5 | Confidence scoring and uncertainty | Not started |
+| 6 | Explanation / narration layer | Not started |
 | 7 | Evaluation harness (graph recovery, RCA accuracy, fix quality) | Not started |
 | 8 | Containerization (Docker) and packaging | Not started |
 | 9 | Demo polish, docs, final submission | Not started |
@@ -68,6 +68,22 @@
 - [x] Graph fusion over seeds 42/7/2026 (unanimous edges): directed F1 0.733,
       precision 0.92, SHD 8 (single graphs: 0.63–0.70)
 - [x] CI green on PR, merged, tagged `phase-3-complete`
+
+## Phase 4 checklist
+
+- [x] `recommend/levers.py` — actionable levers with feasibility bounds, actions and costs
+- [x] `recommend/optimizer.py` — cheapest intervention with predicted risk ≤ target: batched
+      grid + bisection, two-lever fallback, ranked alternatives
+- [x] `baseline/` — XGBoost outage classifier + SHAP, "fix the top actionable feature"
+- [x] `recommend/court.py` — seeded incidents, judgement in the true simulator, verdicts
+      (prevented / mitigated / trap / ineffective / no_incident), per-scenario summaries
+- [x] API `POST /recommend` (causal + naive, optional ground-truth verdicts); `make eval`
+      runs the court
+- [x] **Intervention Court, N = 10 seeds × 4 scenarios (36 real incidents): causal optimizer
+      prevented 100 % with 0 % traps (mean true risk reduction 0.505); naive XGBoost + SHAP
+      prevented 44 % with 56 % traps (0.268).** Naive scales CPU in every config push and
+      warms an already-healthy cache in every bad deploy.
+- [x] CI green on PR, merged, tagged `phase-4-complete`
 
 ## Notes
 

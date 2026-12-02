@@ -32,6 +32,8 @@ class ModelRecord:
     id: str
     discovery_id: str
     model: StructuralModel
+    train_frame: CausalFrame | None = None
+    baseline: object | None = None  # NaiveBaseline, fitted lazily on train_frame
 
 
 class BoundedStore(Generic[T]):
