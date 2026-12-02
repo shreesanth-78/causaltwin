@@ -18,4 +18,7 @@ _Stub — filled in as phases land._
   - `baseline` — naive XGBoost + SHAP recommender (the Correlation Trap)
   - `explain` — narration of findings (`NARRATION_MODE=mock|llm`)
   - `api` — FastAPI HTTP layer: routes, Pydantic schemas, in-memory store (`methodology.md` §3.5)
-- `frontend/` — React + Vite UI (causal graph view, what-if panel, charts)
+- `backend/causaltwin/simulator/stream.py`: step-wise simulator behind live sessions
+- `frontend/`: React + TypeScript + Vite + Tailwind dashboard (`useLive` hook for
+  session / stream state; telemetry, causal graph, simulation, what-if and
+  recommendation panels), talking to `/api/live/*` (`methodology.md` §6)

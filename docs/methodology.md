@@ -892,8 +892,15 @@ equations to `params_B` from step `T` on. The default shift used in the evaluati
   - A changed mechanism moves *every* minute. A first version that used the mean shift
     (≥ 0.5 sd) raised false alarms on every control stream it was tried on.
 - **Drift:** drift is declared when a node is flagged in **2 consecutive windows**.
-- **Change point:** refined within the flagged span by the best single mean-change split of
-  the most-shifted node's residuals.
+- **Change point:** refined by the best single mean-change split of the most-shifted node's
+  residuals.
+  - **Segment:** the split runs over a segment that starts one full window before the first
+    flagged window. That start may lie inside the reference period, so the segment always
+    contains pre-change data.
+  - **Bug found in Phase 6:** the segment used to be clamped at the end of the reference
+    period. A shift exactly at that boundary was then placed arbitrarily, 13 hours late in
+    one dashboard run.
+  - **Regression test:** a shift at the reference boundary is located within 30 minutes.
 - **Changed mechanisms:** the nodes flagged in the confirming windows are reported as the
   changed mechanisms.
 - **Limit:** a change that only shows *during* rare events is not detected by this residual
@@ -999,3 +1006,153 @@ Two limits:
   `cache_hit_rate`. Re-learning still removes its stale edge, because discovery on the new
   regime no longer finds it.
 - Detection takes 12 hours with these windows. Shorter windows react faster but are noisier.
+
+## 6. Live API and dashboard (Phase 6)
+
+Code: `backend/causaltwin/simulator/stream.py` (step-wise simulator),
+`backend/causaltwin/api/live.py` (live session, REST and server-sent events) and `frontend/`
+(dashboard).
+
+### 6.1 Live twin session
+
+A **session** is one running copy of the cluster that the dashboard drives:
+
+- **Simulator:** a `StreamingSimulator`. It uses the same structural equations as §1 but
+  advances one minute per `step()`.
+  - **Determinism:** noise comes from a seeded generator, and events, regime shifts and
+    interventions can be added while it runs. Given the seed, the sequence of commands
+    determines the run.
+  - **Forks:** `fork(seed)` copies the full state with a new noise stream. Forks give
+    ground-truth answers ("what would really happen") without touching the live run.
+- **Learned side:** the discovered graph and fitted structural model (§2–§3), learned once
+  per settings key and cached by the process. Because the learned side never reads the
+  simulator's internals, it works exactly as it would on real telemetry.
+- **History:** every simulated minute so far. A session starts with a 1440-minute quiet
+  pre-roll, so the charts have data and the drift detector has its reference period (§5.4).
+- **Graph versions:** after re-learning, the session keeps the previous graph and reports
+  which edges were added and which were removed.
+
+**Background incidents.** These are optional (`background_rate` incidents per simulated day,
+default 0 in the API and 4 in the dashboard). Before each minute a seeded draw may start a
+random deploy, config push or traffic spike (magnitude 0.4–0.9). This keeps a streamed cluster
+producing evidence about incident mechanisms, as the Phase 5 evaluation streams do.
+
+**Re-learning with missing evidence.** Discovery drops variables that never vary in its data:
+
+- an event that never fired;
+- `outage` when there were no outages.
+
+It then has no evidence about their edges either way. Such edges are therefore **retained**
+from the previous graph and shown as such, not reported as removed.
+
+This came from a dashboard test. A quiet stream after a regime shift first showed 15
+"removed" edges, and 13 of them involved events or the outage. The re-learned model is refit
+on the merged graph.
+
+All commands on a session are serialised by a lock. Sessions are kept in a bounded
+in-memory store.
+
+### 6.2 API contract (`/api`)
+
+| Method & path | Body / query | Returns |
+|---|---|---|
+| `GET /levers` | | actionable levers: name, action, bounds, cost (§4.1) |
+| `GET /regimes` | | available regime shifts with the edges they add and remove |
+| `POST /live/session` | `seed`, `fast` (smaller training setup), `background_rate` | session id, state |
+| `GET /live/{sid}` | `tail` (minutes of history, default 720) | state: time, regime, active and scheduled events, recent telemetry, graph |
+| `POST /live/{sid}/step` | `n` minutes (1–1440) | the new rows and the updated state header |
+| `GET /live/{sid}/stream` | `interval_ms`, `steps` per tick, `max_ticks` | **server-sent events**: one `tick` event per tick (new rows + header); `end` when done |
+| `POST /live/{sid}/inject` | `kind` (`deploy`, `config_push`, `traffic_spike`), `magnitude`, `duration`, `delay` | the scheduled event |
+| `POST /live/{sid}/regime` | `shift` (a name from `REGIME_SHIFTS`, or `null` for the base regime) | the regime change, effective from the current minute |
+| `POST /live/{sid}/relearn` | `force`, `window` | drift scan since the last re-learn; on drift (or `force`), new graph + model with added / removed / retained edges |
+| `POST /live/{sid}/whatif` | `interventions`, `horizon`, `n_runs`, `uncertainty`, `compare_truth` | learned `P(outage)` with/without `do()`, mean trajectories, optional interval (§5.2) and ground truth from forks |
+| `POST /live/{sid}/recommend` | `target`, `horizon`, `compare_naive`, `judge`, `judge_runs` | causal recommendation (§4.2), naive XGBoost + SHAP recommendation (§4.3), optional Intervention Court verdicts from forks |
+
+**Time semantics.** "Now" is the session's current minute `T`. A what-if or recommendation
+acts over `[T, T + horizon)`, using only the history before `T`. That history is extended
+with persistence (`known_at`, §4.1), so there is no look-ahead.
+
+**Ground truth.** It is computed only when explicitly requested (`compare_truth`, `judge`):
+the session simulator is forked with `judge_runs` seeds, and each fork is run forward with
+and without the action. The run itself is never altered.
+
+**Stream format.** `text/event-stream`. Each tick is:
+
+```
+event: tick
+data: {"time": T, "rows": [...], "regime": ..., "events": [...]}
+```
+
+A final `event: end` closes the stream. Stepping the session through REST and streaming it
+are equivalent: a stream tick is exactly a `step(n)`.
+
+### 6.3 Dashboard layout and state flow
+
+A single page (React + TypeScript + Vite + Tailwind), arranged top to bottom:
+
+1. **Header:**
+   - session status: time, regime, drift / re-learning status;
+   - run controls: start a session, stream play / pause, step +10 / +60 minutes, speed.
+2. **Left: telemetry.** Recharts line charts of `traffic_rps`, `cpu_util`, `db_connections`,
+   `api_latency_ms`, `error_rate` and outage over the last 12 hours.
+   - **Event bands:** shaded `deploy`, `config_push` and `traffic_spike` windows.
+   - **Regime shifts:** vertical lines.
+3. **Right: causal graph** (`@xyflow/react`).
+   - **Layout:** a fixed layered layout from events to metrics to outage.
+   - **Edge styling:** width and opacity scale with the edge's stability (window support).
+     Low-stability edges are dashed.
+   - **After re-learning:** added edges are green and removed edges are shown as faded red
+     dashed "ghosts".
+4. **Bottom: action panels.**
+   - **Simulation and drift:** inject a deploy, config push or traffic spike (with a
+     magnitude); trigger or revert the regime shift; re-learn now.
+   - **What-if:** pick a lever and drag its `do()` slider within its feasible range, set a
+     horizon, and toggle uncertainty. Shows `P(outage)` with and without the action (with
+     interval) and the latency trajectories.
+   - **Recommendation and Intervention Court:** a causal card (lever, setting, action, cost,
+     risk before → after) next to the naive XGBoost + SHAP card. "Judge in simulator" adds
+     the true outcome and verdict for both.
+
+**State flow.**
+
+- The page keeps the session id and a rolling buffer of the most recent 720 telemetry rows.
+- Rows arrive either from the stream (`EventSource`) or from step responses. Both paths
+  append to the same buffer.
+- Every other panel calls its REST endpoint and stores its own result. After an injection,
+  regime change or re-learn, the page refreshes the session header and graph from
+  `GET /live/{sid}`.
+- The stream is paused while a re-learn runs, because both hold the session lock.
+
+### 6.4 Verification
+
+Backend: `tests/test_live.py` covers the following:
+
+- the streaming simulator: determinism, forks, events, regimes and interventions;
+- every live route, including the SSE stream, which sends exactly `max_ticks` ticks and then
+  `end`;
+- fork-based ground truth, the forced and drift-triggered re-learn, and retained edges;
+- seeded background incidents and the 404 / 422 errors.
+
+The dashboard was driven end to end in a browser against the full (non-fast) pipeline, in
+this order.
+
+1. **Start a session.** Learning takes about 80 s the first time, and the learned side is
+   cached afterwards.
+2. **Stream and inject.** The telemetry streams, and an injected config push appears as an
+   event band with outage shading.
+3. **Recommend.** The causal recommendation grows the DB pool, and the court judges it
+   *prevented* (true risk 83 % → 0 %).
+4. **What-if.** `do(config_push = 0)` gives learned P(outage) 94 % → 9 %, against a true
+   83 % → 0 %. The 95 % interval on the effect is [72 %, 98 %] and contains the true effect
+   (83 %).
+5. **Regime shift and re-learn.** After the shift, streaming at 60× and re-learning flags
+   `db_connections`. The graph diff adds `cpu_util → db_connections` and drops
+   `config_push → cache_hit_rate`.
+
+**Issues fixed along the way:**
+
+- the graph did not re-fit when its panel resized;
+- after a pause, the stream overran by up to a few ticks, so the dashboard now re-syncs;
+- the catalogs were not re-loaded after a backend restart;
+- edges without evidence were reported as removed;
+- the change-point bug described in §5.4.

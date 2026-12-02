@@ -295,3 +295,10 @@ def test_ensemble_with_bootstrap_graphs_reflects_structural_uncertainty(toy):
 def test_stability_report_keeps_bootstrap_graphs(toy):
     rep = bootstrap_stability(toy, None, DiscoveryConfig(log_skewed=False), n_boot=2, seed=1)
     assert len(rep.graphs) == 2 and "graphs" not in rep.to_dict()
+
+
+def test_change_point_at_the_reference_boundary(sim_model):
+    """A shift right at the end of the reference period must still be located exactly."""
+    stream = drift_stream(True, seed=11, n=4320, switch=1440)
+    scan = DriftDetector().scan(sim_model, stream)
+    assert scan.drift and abs(scan.change_point - 1440) <= 30

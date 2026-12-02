@@ -8,7 +8,7 @@
 | 3 | Learned structural model, `do()` what-if, graph fusion | ✅ Complete (2026-12-02): what-if direction accuracy 0.79 | PR #4, `phase-3-complete`. **Initial API routes** (scenarios, truth graph, discovery, stability, fusion, model, what-if) were delivered here |
 | 4 | Recommendation engine and the Correlation Trap | ✅ Complete (2026-12-02): prevented 100 % vs naive 61 % | PR #5, `phase-4-complete` (`POST /recommend`, `make eval`); decision-time isolation, incident counts and faster court in the Phase 4 cleanup PR |
 | 5 | Confidence & Drift | ✅ Complete (2026-12-02): drift 4/4 detected, 0 false alarms | PR #7, `phase-5-complete` |
-| 6 | Streaming API & Dashboard | Not started | |
+| 6 | Streaming API & Dashboard | In progress | |
 | 7 | Grounded Explanation & Scoreboard | Not started | |
 | 8 | Hardening, Docs & Deploy | Not started | Docker lands here |
 | 9 | Demo & Submission | Not started | |
@@ -125,6 +125,23 @@
   - Intervals: 50 % coverage; misses all graph-induced errors.
   - Stability: high-band precision 0.67; low band all true (threshold edges).
 - [x] CI green on PR, merged, tagged `phase-5-complete`
+
+## Phase 6 checklist
+
+- [x] `simulator/stream.py`: step-wise simulator with runtime events, regimes and
+      interventions, plus seeded forks for ground truth
+- [x] `api/live.py`: live sessions (cached learned side, quiet pre-roll, optional background
+      incidents), REST and SSE: step, stream, inject, regime, relearn (drift scan; retained
+      edges), what-if (interval and fork truth), recommend (naive comparison and court
+      verdicts); `/levers`, `/regimes`
+- [x] Dashboard (`frontend/`): telemetry charts with event / outage / regime overlays,
+      `@xyflow/react` causal graph (stability styling, added / removed / retained edges),
+      simulation and drift controls, what-if with sliders and interval, recommendation and
+      Intervention Court cards
+- [x] Verified end to end in a browser against the full pipeline (methodology §6.4)
+- [x] Fixed `refine_change_point` for shifts at the reference boundary (§5.4);
+      `confidence_report.json` regenerated (unchanged)
+- [ ] CI green on PR, merged, tagged `phase-6-complete`
 
 ## Notes
 
