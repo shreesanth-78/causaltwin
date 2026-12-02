@@ -2,4 +2,45 @@
 
 Causal digital twin that learns *why* systems fail: discovers causal graphs from time-series and events, simulates what-if interventions, and recommends the smallest fix.
 
-SNH '26 AI Track (SNH-AI-01). Work in progress.
+SNH '26 AI Track (SNH-AI-01). See [docs/PROGRESS.md](docs/PROGRESS.md) for status.
+
+## Stack
+
+- **Backend:** Python 3.12, FastAPI, pandas/NumPy, tigramite, causal-learn, DoWhy, LightGBM/XGBoost, SHAP
+- **Frontend:** React + TypeScript + Vite, Tailwind CSS, React Flow, Recharts
+
+## Repository layout
+
+```
+backend/     causaltwin Python package + tests
+frontend/    React UI
+docs/        architecture, methodology, evaluation, demo script, progress
+evaluation/  evaluation artifacts (Phase 7)
+assets/      images and demo media
+```
+
+## Quick start
+
+Requires Python 3.11/3.12, Node 20+, and GNU make.
+
+```bash
+cp .env.example .env
+make setup      # creates the `casualtwin` venv and installs everything
+make api        # terminal 1: http://127.0.0.1:8000/api/health
+make web        # terminal 2: http://localhost:5173
+```
+
+Other targets: `make test`, `make lint`, `make eval`.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `NARRATION_MODE` | `mock` | `mock` (offline) or `llm` for natural-language explanations |
+| `LLM_PROVIDER` | — | Provider name when `NARRATION_MODE=llm` |
+| `LLM_API_KEY` | — | API key for that provider |
+| `LLM_MODEL` | — | Model identifier |
+
+## License
+
+MIT — see [LICENSE](LICENSE).
