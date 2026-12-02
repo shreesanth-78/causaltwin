@@ -1,0 +1,620 @@
+"""Live twin sessions: step/stream telemetry, inject incidents and regime shifts, re-learn,
+and run what-ifs and recommendations against the running cluster (methodology section 6).
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+import numpy as np
+import pandas as pd
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from causaltwin.api.store import BoundedStore
+from causaltwin.config import get_settings
+from causaltwin.discovery import DiscoveredGraph, benchmark_frame, discover
+from causaltwin.ingest import CausalFrame
+from causaltwin.model import Intervention, StructuralModel
+from causaltwin.simulator import (
+    DEFAULT_PARAMS,
+    EVENT_VARIABLES,
+    OUTCOME,
+    REGIME_SHIFTS,
+    VARIABLE_NAMES,
+    Event,
+    truth_edges,
+)
+from causaltwin.simulator import Intervention as SimIntervention
+from causaltwin.simulator.stream import StreamingSimulator, outage_probability_forks
+
+router = APIRouter(prefix="/api")
+
+PREROLL = 1440
+BACKGROUND_DURATIONS = {"deploy": (60, 150), "config_push": (30, 90), "traffic_spike": (20, 60)}
+METRICS = tuple(v for v in VARIABLE_NAMES if v not in EVENT_VARIABLES and v != OUTCOME)
+
+
+# --- learned side (cached per settings) -------------------------------------------------
+
+
+@dataclass
+class Learned:
+    graph: DiscoveredGraph
+    model: StructuralModel
+    train_frame: CausalFrame
+
+
+_LEARNED: dict[tuple[int, bool], Learned] = {}
+_LEARNED_LOCK = threading.Lock()
+
+
+def learned_for(seed: int, fast: bool) -> Learned:
+    """Discovered graph + fitted model, cached per ``(seed, fast)``.
+
+    ``fast`` uses a smaller setup (2-day discovery, 3-day history) for tests and quick
+    demos; the default matches the evaluated pipeline (3-day discovery benchmark, 7-day
+    history). Both use ``gbm_linear``.
+    """
+    key = (seed, fast)
+    with _LEARNED_LOCK:
+        if key not in _LEARNED:
+            if fast:
+                graph = discover(benchmark_frame(seed, n_steps=2880, n_events=8))
+                train = benchmark_frame(seed, n_steps=4320, n_events=12)
+                model = StructuralModel.fit(train, graph, "gbm_linear", seed=seed)
+            else:
+                graph = discover(benchmark_frame(seed))
+                train = benchmark_frame(seed, n_steps=10080, n_events=40)
+                model = StructuralModel.fit(train, graph, "gbm_linear", seed=seed)
+            _LEARNED[key] = Learned(graph, model, train)
+        return _LEARNED[key]
+
+
+# --- session ------------------------------------------------------------------------------
+
+
+def retain_unobserved(
+    old: DiscoveredGraph, new: DiscoveredGraph
+) -> tuple[DiscoveredGraph, set[tuple[str, str]]]:
+    """Keep ``old`` edges that touch a variable which never varied in the re-learning data.
+
+    Discovery drops constant columns (e.g. an event that never fired, or no outages), so it
+    has no evidence about their edges either way. Those edges are carried over and reported
+    as ``retained`` instead of being shown as removed.
+    """
+    unobserved = set(new.dropped)
+    if not unobserved:
+        return new, set()
+    keep = [
+        lk
+        for lk in old.links
+        if lk.source != lk.target and (lk.source in unobserved or lk.target in unobserved)
+    ]
+    merged = DiscoveredGraph(
+        variables=new.variables,
+        links=list(new.links) + keep,
+        method=new.method,
+        settings=new.settings | {"retained_unobserved": sorted(unobserved)},
+        dropped=new.dropped,
+        n_windows=new.n_windows,
+    )
+    return merged, {(lk.source, lk.target) for lk in keep}
+
+
+def _edge_rows(graph: DiscoveredGraph) -> dict[tuple[str, str], dict[str, Any]]:
+    edges: dict[tuple[str, str], dict[str, Any]] = {}
+    for lk in graph.cross_links():
+        key = (lk.source, lk.target)
+        row = edges.setdefault(
+            key,
+            {
+                "source": lk.source,
+                "target": lk.target,
+                "lags": [],
+                "support": 0.0,
+                "kind": lk.kind,
+            },
+        )
+        row["lags"] = sorted({*row["lags"], lk.lag})
+        row["support"] = round(max(row["support"], float(lk.support)), 4)
+    return edges
+
+
+@dataclass
+class Session:
+    id: str
+    seed: int
+    fast: bool
+    sim: StreamingSimulator
+    graph: DiscoveredGraph
+    model: StructuralModel
+    train_frame: CausalFrame
+    rows: list[dict[str, float]] = field(default_factory=list)
+    graph_version: int = 1
+    previous_graph: DiscoveredGraph | None = None
+    relearn_from: int = 0
+    last_drift: dict[str, Any] | None = None
+    baseline: object | None = None
+    ensembles: dict[int, object] = field(default_factory=dict)
+    retained: set[tuple[str, str]] = field(default_factory=set)
+    background_rate: float = 0.0  # random incidents per simulated day
+    background_rng: np.random.Generator | None = field(default=None, repr=False)
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    @property
+    def now(self) -> int:
+        return self.sim.t
+
+    def _maybe_background_incident(self) -> None:
+        if self.background_rate <= 0:
+            return
+        if self.background_rng is None:
+            self.background_rng = np.random.default_rng(self.seed + 7919)
+        rng = self.background_rng
+        if rng.random() >= self.background_rate / 1440:
+            return
+        kind = str(rng.choice(EVENT_VARIABLES))
+        if any(e.kind == kind for e in self.sim.active_events()):
+            return
+        lo, hi = BACKGROUND_DURATIONS[kind]
+        duration = int(rng.integers(lo, hi + 1))
+        magnitude = round(float(rng.uniform(0.4, 0.9)), 2)
+        t = self.sim.t
+        self.sim.add_event(Event(kind, t, t + duration, magnitude, "background"))
+
+    def step(self, n: int) -> list[dict[str, float]]:
+        new = []
+        for _ in range(n):
+            self._maybe_background_incident()
+            row = self.sim.step()
+            new.append({k: round(v, 5) for k, v in row.items()})
+        self.rows.extend(new)
+        return new
+
+    def history(self, start: int = 0) -> pd.DataFrame:
+        df = pd.DataFrame(self.rows[start:]).set_index("minute")
+        return df[list(VARIABLE_NAMES)]
+
+    def frame(self, start: int = 0) -> CausalFrame:
+        return CausalFrame(self.history(start), METRICS, tuple(EVENT_VARIABLES), OUTCOME)
+
+    def context(self, horizon: int) -> pd.DataFrame:
+        """History up to now, extended ``horizon`` rows by persistence (no look-ahead)."""
+        df = self.history().reset_index(drop=True)
+        pad = pd.DataFrame([df.iloc[-1].to_numpy()] * horizon, columns=df.columns)
+        return pd.concat([df, pad], ignore_index=True)
+
+    def graph_view(self) -> dict[str, Any]:
+        current = _edge_rows(self.graph)
+        previous = _edge_rows(self.previous_graph) if self.previous_graph else {}
+        edges = []
+        for key, row in current.items():
+            if key in self.retained:
+                status = "retained"
+            elif previous and key not in previous:
+                status = "added"
+            else:
+                status = "kept"
+            edges.append(row | {"status": status})
+        for key, row in previous.items():
+            if key not in current:
+                edges.append(row | {"status": "removed"})
+        return {
+            "version": self.graph_version,
+            "nodes": [
+                {
+                    "id": v,
+                    "role": "event"
+                    if v in EVENT_VARIABLES
+                    else "outcome"
+                    if v == OUTCOME
+                    else "metric",
+                }
+                for v in VARIABLE_NAMES
+            ],
+            "edges": sorted(edges, key=lambda e: (e["source"], e["target"])),
+        }
+
+    def header(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "time": self.now,
+            "regime": self.sim.regime,
+            "regimes": [r.to_dict() for r in self.sim.regimes],
+            "active_events": [e.to_dict() for e in self.sim.active_events()],
+            "events": [e.to_dict() for e in self.sim.events],
+            "graph_version": self.graph_version,
+            "drift": self.last_drift,
+            "background_rate": self.background_rate,
+        }
+
+    def state(self, tail: int) -> dict[str, Any]:
+        return self.header() | {
+            "rows": self.rows[-tail:] if tail else [],
+            "graph": self.graph_view(),
+            "fast": self.fast,
+        }
+
+
+sessions: BoundedStore[Session] = BoundedStore(max_items=8)
+
+
+def _session(sid: str) -> Session:
+    s = sessions.get(sid)
+    if s is None:
+        raise HTTPException(404, f"Unknown session {sid!r}")
+    return s
+
+
+# --- request models -----------------------------------------------------------------------
+
+
+class SessionRequest(BaseModel):
+    seed: int | None = None
+    fast: bool = Field(False, description="Smaller training setup (tests, quick demos)")
+    background_rate: float = Field(
+        0.0, ge=0, le=48, description="Random background incidents per simulated day"
+    )
+
+
+class StepRequest(BaseModel):
+    n: int = Field(10, ge=1, le=1440)
+
+
+class InjectRequest(BaseModel):
+    kind: Literal["deploy", "config_push", "traffic_spike"]
+    magnitude: float = Field(1.0, gt=0, le=1)
+    duration: int = Field(60, ge=1, le=1440)
+    delay: int = Field(0, ge=0, le=1440)
+    label: str = ""
+
+
+class RegimeRequest(BaseModel):
+    shift: str | None = Field("cache_bypass_cpu_db", description="Shift name, or null = base")
+
+
+class RelearnRequest(BaseModel):
+    force: bool = Field(False, description="Re-learn on recent data even without drift")
+    window: int = Field(2880, ge=720, le=20160, description="Recent minutes used when forced")
+
+
+class InterventionIn(BaseModel):
+    variable: str
+    value: float
+
+
+class LiveWhatIfRequest(BaseModel):
+    interventions: list[InterventionIn] = Field(..., min_length=1)
+    horizon: int = Field(60, ge=5, le=720)
+    n_runs: int = Field(20, ge=1, le=200)
+    uncertainty: bool = False
+    ensemble_size: int = Field(3, ge=2, le=10)
+    compare_truth: bool = False
+    truth_runs: int = Field(10, ge=1, le=100)
+
+
+class LiveRecommendRequest(BaseModel):
+    target: float = Field(0.05, gt=0, lt=1)
+    horizon: int = Field(60, ge=5, le=720)
+    n_runs: int = Field(20, ge=1, le=200)
+    compare_naive: bool = True
+    judge: bool = False
+    judge_runs: int = Field(10, ge=1, le=100)
+
+
+# --- routes -------------------------------------------------------------------------------
+
+
+@router.get("/levers")
+def levers() -> list[dict[str, Any]]:
+    from causaltwin.recommend import DEFAULT_LEVERS
+
+    return [
+        {
+            "variable": lv.variable,
+            "kind": lv.kind,
+            "action": lv.action,
+            "base_cost": lv.base_cost,
+            "lower": lv.lower,
+            "upper": lv.upper,
+        }
+        for lv in DEFAULT_LEVERS
+    ]
+
+
+@router.get("/regimes")
+def regimes() -> list[dict[str, Any]]:
+    out = []
+    base = set(truth_edges(DEFAULT_PARAMS))
+    for name, params in REGIME_SHIFTS.items():
+        after = set(truth_edges(params))
+        out.append(
+            {
+                "name": name,
+                "adds": [list(e) for e in sorted(after - base)],
+                "removes": [list(e) for e in sorted(base - after)],
+            }
+        )
+    return out
+
+
+@router.post("/live/session")
+def create_session(req: SessionRequest) -> dict[str, Any]:
+    seed = get_settings().random_seed if req.seed is None else req.seed
+    learned = learned_for(seed, req.fast)
+    s = Session(
+        id=f"live_{uuid.uuid4().hex[:10]}",
+        seed=seed,
+        fast=req.fast,
+        sim=StreamingSimulator(seed),
+        graph=learned.graph,
+        model=learned.model,
+        train_frame=learned.train_frame,
+    )
+    s.step(PREROLL)  # quiet pre-roll: the drift detector's reference period
+    s.background_rate = req.background_rate
+    sessions.put(s.id, s)
+    return s.state(tail=720)
+
+
+@router.get("/live/{sid}")
+def get_session(sid: str, tail: int = Query(720, ge=0, le=20160)) -> dict[str, Any]:
+    s = _session(sid)
+    with s.lock:
+        return s.state(tail)
+
+
+@router.post("/live/{sid}/step")
+def step(sid: str, req: StepRequest) -> dict[str, Any]:
+    s = _session(sid)
+    with s.lock:
+        rows = s.step(req.n)
+        return s.header() | {"rows": rows}
+
+
+@router.get("/live/{sid}/stream")
+def stream(
+    sid: str,
+    interval_ms: int = Query(250, ge=0, le=10000),
+    steps: int = Query(5, ge=1, le=120),
+    max_ticks: int = Query(2400, ge=1, le=100000),
+) -> StreamingResponse:
+    s = _session(sid)
+
+    def ticks() -> Iterator[str]:
+        for _ in range(max_ticks):
+            with s.lock:
+                rows = s.step(steps)
+                payload = s.header() | {"rows": rows}
+            yield f"event: tick\ndata: {json.dumps(payload)}\n\n"
+            if interval_ms:
+                time.sleep(interval_ms / 1000)
+        yield f"event: end\ndata: {json.dumps({'time': s.now})}\n\n"
+
+    return StreamingResponse(
+        ticks(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/live/{sid}/inject")
+def inject(sid: str, req: InjectRequest) -> dict[str, Any]:
+    s = _session(sid)
+    with s.lock:
+        start = s.now + req.delay
+        event = Event(req.kind, start, start + req.duration, req.magnitude, req.label or "injected")
+        s.sim.add_event(event)
+        return s.header() | {"event": event.to_dict()}
+
+
+@router.post("/live/{sid}/regime")
+def regime(sid: str, req: RegimeRequest) -> dict[str, Any]:
+    s = _session(sid)
+    if req.shift is not None and req.shift not in REGIME_SHIFTS:
+        raise HTTPException(422, f"Unknown shift {req.shift!r}; available: {sorted(REGIME_SHIFTS)}")
+    with s.lock:
+        params = REGIME_SHIFTS[req.shift] if req.shift else DEFAULT_PARAMS
+        s.sim.set_regime(req.shift, params)
+        return s.header()
+
+
+@router.post("/live/{sid}/relearn")
+def relearn(sid: str, req: RelearnRequest) -> dict[str, Any]:
+    """Drift scan over the history since the last re-learn; re-learn on drift or ``force``.
+
+    Status: ``insufficient_data`` | ``stable`` | ``drift_detected`` (not yet enough
+    post-change data) | ``relearned`` | ``relearned_forced``.
+    """
+    from causaltwin.confidence import DriftDetector, monitor
+
+    s = _session(sid)
+    with s.lock:
+        base = s.relearn_from
+        history = s.frame(base)
+        detector = DriftDetector()
+        report = None
+        if len(history) >= detector.reference_len + detector.window:
+            report = monitor(s.model, s.graph, history, detector, regressor=s.model.regressor)
+
+        status = report.status if report else "insufficient_data"
+        changed = list(report.scan.changed_nodes) if report else []
+        drift_point = (
+            base + report.scan.change_point
+            if report is not None and report.scan.change_point is not None
+            else None
+        )
+        new_graph = new_model = None
+        relearn_point = None
+        if report is not None and report.status == "relearned":
+            new_graph, new_model, relearn_point = report.new_graph, report.new_model, drift_point
+        elif req.force:
+            relearn_point = max(0, len(s.rows) - req.window)
+            recent = s.frame(relearn_point)
+            new_graph = discover(recent)
+            new_model = StructuralModel.fit(recent, new_graph, s.model.regressor, seed=s.seed)
+            status = "relearned_forced"
+
+        added: list[list[str]] = []
+        removed: list[list[str]] = []
+        retained: set[tuple[str, str]] = set()
+        if new_graph is not None:
+            new_graph, retained = retain_unobserved(s.graph, new_graph)
+            if retained:
+                recent = s.frame(relearn_point)
+                new_model = StructuralModel.fit(recent, new_graph, s.model.regressor, seed=s.seed)
+            old, new = s.graph.directed_summary(), new_graph.directed_summary()
+            added = [list(e) for e in sorted(new - old)]
+            removed = [list(e) for e in sorted(old - new)]
+            s.previous_graph, s.graph, s.model = s.graph, new_graph, new_model
+            s.graph_version += 1
+            s.relearn_from = relearn_point
+            s.retained = retained
+            s.ensembles.clear()
+
+        s.last_drift = {
+            "status": status,
+            "time": s.now,
+            "change_point": drift_point,
+            "changed_nodes": changed,
+        }
+        return s.header() | {
+            "status": status,
+            "change_point": drift_point,
+            "detected_at": base + report.scan.detected_at
+            if report is not None and report.scan.detected_at is not None
+            else None,
+            "changed_nodes": changed,
+            "edges_added": added,
+            "edges_removed": removed,
+            "edges_retained": [list(e) for e in sorted(retained)],
+            "unobserved": sorted(new_graph.dropped) if new_graph is not None else [],
+            "graph": s.graph_view(),
+        }
+
+
+def _mean_trajectory(values: np.ndarray) -> list[float]:
+    return [round(float(x), 5) for x in values]
+
+
+@router.post("/live/{sid}/whatif")
+def live_whatif(sid: str, req: LiveWhatIfRequest) -> dict[str, Any]:
+    s = _session(sid)
+    unknown = [iv.variable for iv in req.interventions if iv.variable not in VARIABLE_NAMES]
+    if unknown:
+        raise HTTPException(422, f"Unknown variable(s): {unknown}")
+    with s.lock:
+        t, h = s.now, req.horizon
+        ctx = s.context(h)
+        ivs = [Intervention(iv.variable, iv.value, t, t + h) for iv in req.interventions]
+        obs, intv = s.model.rollout_many(ctx, [(), ivs], t, t + h, req.n_runs, s.seed + t)
+        window = (t, t + h)
+        out: dict[str, Any] = s.header() | {
+            "window": list(window),
+            "interventions": [iv.model_dump() for iv in req.interventions],
+            "learned": {
+                "observed": obs.outage_probability(window),
+                "intervened": intv.outage_probability(window),
+            },
+            "trajectories": {
+                v: {
+                    "learned_observed": _mean_trajectory(obs.mean_trajectory(v, window)),
+                    "learned_intervened": _mean_trajectory(intv.mean_trajectory(v, window)),
+                }
+                for v in ("api_latency_ms", "error_rate", "db_connections")
+            },
+        }
+        out["learned"]["effect"] = out["learned"]["observed"] - out["learned"]["intervened"]
+
+        if req.uncertainty:
+            from causaltwin.confidence import ModelEnsemble, effect_interval
+
+            if req.ensemble_size not in s.ensembles:
+                s.ensembles[req.ensemble_size] = ModelEnsemble.fit(
+                    s.train_frame if s.graph_version == 1 else s.frame(s.relearn_from),
+                    s.graph,
+                    k=req.ensemble_size,
+                    regressor=s.model.regressor,
+                    seed=s.seed,
+                )
+            out["interval"] = effect_interval(
+                s.model,
+                s.ensembles[req.ensemble_size],
+                ctx,
+                ivs,
+                window,
+                start=t,
+                n_runs=req.n_runs,
+                seed=s.seed + t,
+            ).to_dict()
+
+        if req.compare_truth:
+            seeds = [s.seed * 1000 + t + i for i in range(req.truth_runs)]
+            sim_ivs = [SimIntervention(iv.variable, iv.value, t, t + h) for iv in req.interventions]
+            p_obs, runs_obs = outage_probability_forks(s.sim, h, [], seeds)
+            p_do, runs_do = outage_probability_forks(s.sim, h, sim_ivs, seeds)
+            out["truth"] = {"observed": p_obs, "intervened": p_do, "effect": p_obs - p_do}
+            for v in out["trajectories"]:
+                out["trajectories"][v]["truth_observed"] = _mean_trajectory(
+                    np.mean([[r[v] for r in run] for run in runs_obs], axis=0)
+                )
+                out["trajectories"][v]["truth_intervened"] = _mean_trajectory(
+                    np.mean([[r[v] for r in run] for run in runs_do], axis=0)
+                )
+        return out
+
+
+@router.post("/live/{sid}/recommend")
+def live_recommend(sid: str, req: LiveRecommendRequest) -> dict[str, Any]:
+    from causaltwin.baseline import NaiveBaseline
+    from causaltwin.recommend import classify, recommend
+
+    s = _session(sid)
+    with s.lock:
+        t, h = s.now, req.horizon
+        ctx = s.context(h)
+        window = (max(0, t - 15), t + h)
+        causal = recommend(
+            s.model, ctx, window, req.target, n_runs=req.n_runs, seed=s.seed + t, decision_time=t
+        )
+        recs = [causal]
+        naive = None
+        if req.compare_naive:
+            if s.baseline is None:
+                s.baseline = NaiveBaseline.fit(s.train_frame, seed=s.seed)
+            naive = s.baseline.recommend(ctx, window, req.target, decision_time=t)
+            recs.append(naive)
+
+        verdicts = None
+        if req.judge:
+            seeds = [s.seed * 1000 + t + i for i in range(req.judge_runs)]
+            before, _ = outage_probability_forks(s.sim, h, [], seeds)
+            verdicts = []
+            for r in recs:
+                if r.best is None:
+                    after = before
+                else:
+                    sim_ivs = [SimIntervention(v, x, t, t + h) for v, x in r.best.settings]
+                    after, _ = outage_probability_forks(s.sim, h, sim_ivs, seeds)
+                verdicts.append(
+                    {
+                        "method": r.method,
+                        "true_risk_before": round(before, 4),
+                        "true_risk_after": round(after, 4),
+                        "verdict": classify(before, after, req.target),
+                    }
+                )
+        return s.header() | {
+            "window": [t, t + h],
+            "causal": causal.to_dict(),
+            "naive": naive.to_dict() if naive else None,
+            "verdicts": verdicts,
+        }

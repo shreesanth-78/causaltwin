@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from causaltwin import __version__
+from causaltwin.api.live import router as live_router
 from causaltwin.api.routes import router
 from causaltwin.config import get_settings
 
@@ -31,3 +32,4 @@ def health() -> dict[str, str]:
 
 
 app.include_router(router)
+app.include_router(live_router)

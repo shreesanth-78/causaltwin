@@ -1,1 +1,27 @@
 @import 'tailwindcss';
+
+/* Dark theme for the causal graph (React Flow). */
+.ct-flow {
+  background: #020617;
+}
+.ct-flow .react-flow__controls {
+  box-shadow: none;
+}
+.ct-flow .react-flow__controls-button {
+  color: #cbd5e1;
+  background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  fill: #cbd5e1;
+}
+.ct-flow .react-flow__controls-button:hover {
+  background: #1e293b;
+}
+.ct-flow .react-flow__node {
+  text-align: center;
+}
+.ct-flow .react-flow__handle {
+  background: #475569;
+  border: none;
+  width: 5px;
+  height: 5px;
+}

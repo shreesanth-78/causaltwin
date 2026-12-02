@@ -141,7 +141,9 @@ class DriftDetector:
             if confirmed and change_point is None:
                 first = a - (self.consecutive - 1) * self.step
                 strongest = max(confirmed, key=lambda n: stats_w[n][1])
-                lo = max(self.reference_len, first - self.step)
+                # The split needs pre-change data in its segment: reach back a full window,
+                # into the (known stable) reference period if the change sits at its edge.
+                lo = max(offset, first - self.window)
                 change_point = refine_change_point(resid[strongest], lo, b, offset)
                 detected_at = b
                 changed = set(confirmed)
