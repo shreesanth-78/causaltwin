@@ -32,6 +32,19 @@ make web        # terminal 2: http://localhost:5173
 
 Other targets: `make test`, `make lint`, `make eval`.
 
+## API
+
+Interactive docs at http://127.0.0.1:8000/docs once `make api` is running. Main routes
+(all under `/api`, details in [docs/methodology.md](docs/methodology.md) §3.5):
+
+| Route | Purpose |
+|---|---|
+| `GET /scenarios`, `GET /graph/truth` | simulator scenarios and the ground-truth causal graph |
+| `POST /discovery`, `GET /discovery/{id}`, `GET /discovery/{id}/stability` | run and inspect lagged causal discovery |
+| `POST /graph/fuse` | fuse several discoveries with per-edge stability |
+| `POST /model`, `GET /model/{id}` | fit the learned structural model on a discovered graph |
+| `POST /whatif` | `do()` simulation: outage probability with and without the intervention, optionally against ground truth |
+
 ## Configuration
 
 | Variable | Default | Purpose |

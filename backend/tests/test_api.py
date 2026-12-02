@@ -1,0 +1,139 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from causaltwin.api import store
+from causaltwin.api.main import app
+
+client = TestClient(app)
+
+SMALL = {"seed": 42, "n_steps": 1440, "n_events": 6, "window": None}
+
+
+@pytest.fixture(scope="module")
+def discovery():
+    store.discoveries.clear()
+    store.models.clear()
+    resp = client.post("/api/discovery", json=SMALL)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+@pytest.fixture(scope="module")
+def model(discovery):
+    resp = client.post("/api/model", json={"discovery_id": discovery["id"], "regressor": "linear"})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def test_scenarios():
+    body = client.get("/api/scenarios").json()
+    names = {s["name"] for s in body}
+    assert {"baseline", "bad_deploy", "config_push", "traffic_spike", "compound"} <= names
+    bad = next(s for s in body if s["name"] == "bad_deploy")
+    assert bad["incident_window"] == [600, 780] and bad["events"][0]["kind"] == "deploy"
+
+
+def test_truth_graph():
+    body = client.get("/api/graph/truth").json()
+    assert len(body["edges"]) == 18 and body["outcome"] == "outage"
+    assert body["confounders"] == ["traffic_rps"]
+    assert {"source": "memory_util", "target": "gc_pause_ms", "lag": 1} in body["edges"]
+
+
+def test_discovery_run_get_and_cache(discovery):
+    assert discovery["id"].startswith("disc_")
+    assert discovery["graph"]["method"] == "pcmciplus"
+    assert 0 <= discovery["evaluation"]["f1"] <= 1
+    again = client.post("/api/discovery", json=SMALL).json()
+    assert again["id"] == discovery["id"]  # same request -> same id
+    got = client.get(f"/api/discovery/{discovery['id']}").json()
+    assert got["graph"]["links"] == discovery["graph"]["links"]
+
+
+def test_stability_sorted(discovery):
+    links = client.get(f"/api/discovery/{discovery['id']}/stability").json()["links"]
+    supports = [lk["support"] for lk in links]
+    assert supports == sorted(supports, reverse=True)
+    assert all(lk["source"] != lk["target"] for lk in links)
+
+
+def test_unknown_ids_are_404():
+    assert client.get("/api/discovery/disc_nope").status_code == 404
+    assert client.get("/api/discovery/disc_nope/stability").status_code == 404
+    assert client.get("/api/model/model_nope").status_code == 404
+    assert client.post("/api/model", json={"discovery_id": "x"}).status_code == 404
+    assert client.post("/api/graph/fuse", json={"ids": ["x"]}).status_code == 404
+
+
+def test_request_validation_is_422():
+    assert client.post("/api/discovery", json={"method": "magic"}).status_code == 422
+    assert client.post("/api/discovery", json={"n_steps": 10}).status_code == 422
+
+
+def test_fuse(discovery):
+    other = client.post("/api/discovery", json=SMALL | {"seed": 7}).json()
+    resp = client.post(
+        "/api/graph/fuse", json={"ids": [discovery["id"], other["id"]], "min_support": 0.5}
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["graph"]["method"] == "fused" and body["sources"] == [discovery["id"], other["id"]]
+    assert all(lk["support"] in (0.5, 1.0) for lk in body["stability"])
+    assert client.get(f"/api/discovery/{body['id']}").status_code == 200
+
+
+def test_model_fit_and_get(model, discovery):
+    assert model["id"].startswith("model_") and model["discovery_id"] == discovery["id"]
+    summary = model["summary"]
+    assert summary["regressor"] == "linear" and summary["outcome"] == "outage"
+    names = {n["name"] for n in summary["nodes"]}
+    assert "deploy" not in names
+    assert client.get(f"/api/model/{model['id']}").json()["summary"] == summary
+
+
+def test_whatif_with_truth(model):
+    req = {
+        "model_id": model["id"],
+        "scenario": "traffic_spike",
+        "interventions": [{"variable": "traffic_spike", "value": 0}],
+        "n_runs": 4,
+        "compare_truth": True,
+        "trajectories": ["api_latency_ms"],
+    }
+    resp = client.post("/api/whatif", json=req)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["window"] == [330, 390] and body["rollout"] == [270, 390]
+    assert body["truth"]["observed"] > 0.5 and body["truth"]["intervened"] == 0.0
+    assert 0 <= body["learned"]["intervened"] <= 1
+    traj = body["trajectories"]["api_latency_ms"]
+    assert set(traj) == {
+        "learned_observed",
+        "learned_intervened",
+        "truth_observed",
+        "truth_intervened",
+    }
+    assert all(len(v) == 60 for v in traj.values())
+    again = client.post("/api/whatif", json=req).json()
+    assert again == body  # deterministic
+
+
+def test_whatif_validation(model):
+    base = {"model_id": model["id"], "scenario": "bad_deploy"}
+    bad_var = base | {"interventions": [{"variable": "nope", "value": 1}]}
+    assert client.post("/api/whatif", json=bad_var).status_code == 422
+    bad_sc = base | {"scenario": "nope", "interventions": [{"variable": "deploy", "value": 0}]}
+    assert client.post("/api/whatif", json=bad_sc).status_code == 422
+    bad_win = base | {"interventions": [{"variable": "deploy", "value": 0, "start": 5, "end": 1}]}
+    assert client.post("/api/whatif", json=bad_win).status_code == 422
+    out_of_range = base | {
+        "interventions": [{"variable": "deploy", "value": 0}],
+        "window": [0, 99999],
+    }
+    assert client.post("/api/whatif", json=out_of_range).status_code == 422
+    missing_model = {
+        "model_id": "model_x",
+        "scenario": "bad_deploy",
+        "interventions": [{"variable": "deploy", "value": 0}],
+    }
+    assert client.post("/api/whatif", json=missing_model).status_code == 404

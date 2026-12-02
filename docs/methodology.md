@@ -359,3 +359,212 @@ mediated paths.
 
 These limits define the work for later phases: a nonlinear effect model in Phase 4, and
 treating event → metric shortcuts as mediated effects when ranking root causes.
+
+## 3. Learned structural model and what-if simulation (Phase 3)
+
+Phase 2 gives a graph; Phase 3 turns it into a model that can answer `do()` questions,
+without access to the simulator's equations. Code: `backend/causaltwin/model/`,
+`backend/causaltwin/discovery/fusion.py` and `backend/causaltwin/api/`.
+
+### 3.1 Per-node structural equations
+
+For every non-event variable `Y`, the learned structural equation is
+
+```
+Y[t] = f_Y( { X[t-τ] : (X, τ) ∈ parents(Y) } ) + ε_Y[t]
+```
+
+- **Parents** are the discovered links into `Y`, at their discovered lags. This includes `Y`'s
+  own past when discovery found a self-lag, plus contemporaneous parents. The outcome never
+  gets a self-lag, because it is a per-minute SLO rule on metrics, not a persistent state. An
+  outage self-lag would let the classifier simply carry its starting state forward.
+- **Self-lag refinement** (default on): discovery's linear test leaves spurious self-lags
+  wherever a nonlinear parent makes the residuals autocorrelated. For example,
+  `gc_pause_ms ∝ memory_util²` keeps a `gc_pause_ms[t-1]` link. In a rollout such a self-lag
+  absorbs the parent's effect, so `do(deploy=0)` never reaches GC. For every node with both
+  a self-lag and cross-variable parents, the model is refit on the first 75 % of the series
+  without the self-lag. If held-out skill on the last 25 % (R², or Brier skill for the outcome)
+  stays within `0.02` of the full model, the self-lag is dropped. Only self-lags are tested:
+  under one-step prediction a variable's own past nearly always looks useful, so applying the
+  same test to every parent removed true parents (tried, §3.6). Pruned links are reported.
+- **Regressor:**
+  - `gbm_linear` (default): LightGBM boosted trees with a linear model in each leaf. They
+    capture thresholds and saturation, and unlike plain trees they extrapolate past the
+    training range.
+  - `gbm`: plain LightGBM trees.
+  - `linear`: ridge regression.
+  
+  All of them are single-threaded and deterministic, seeded from `settings.random_seed`.
+- **Data:** the model is fit on the native, untransformed scale, so predictions are in real
+  units (ms, %, req/s).
+- **Bounds:** each prediction is clipped to the range observed in training.
+- **Noise:** `ε_Y` is the empirical in-sample residual distribution. Rollouts resample it with
+  a seeded generator.
+- **Outcome:** `outage` is binary, so `f_outage` is a classifier, and the model reports
+  `P(outage[t] | parents)` rather than a sampled value.
+- **Root variables:** a variable with no discovered parents, and every event, is exogenous.
+  In a rollout it is replayed from a *context* series unless it is intervened on.
+- **Evaluation order:** within a time step, nodes are evaluated in the topological order of
+  the contemporaneous links. If aggregation left a contemporaneous cycle, the weakest link
+  (lowest support, then smallest |strength|) is dropped until the graph is acyclic, and the
+  dropped links are reported.
+
+Fit quality is reported per node (in-sample R², or AUC for the outcome).
+
+### 3.2 Forward `do()` rollout
+
+`rollout(context, interventions, start, end, n_runs, seed)`:
+
+1. Rows before `start` are copied from the context. They supply the lag history.
+2. For `t = start … end-1`, every node is computed in the evaluation order:
+   - If an intervention on the node is active at `t`, the node is set to the forced value.
+     Its equation is ignored, which cuts every incoming edge.
+   - Otherwise, an exogenous node takes its context value.
+   - Otherwise, the node gets `f_Y(parents)` plus a resampled residual, clipped to its bounds.
+     Parents are read from the *simulated* values, so effects propagate forward across time
+     steps through the lagged links.
+3. `n_runs` Monte-Carlo runs are vectorised. All residual draws, one per node, step and
+   run, are made up front from `default_rng(seed)` in a fixed node order. Skipping an
+   intervened node therefore does not shift anyone else's noise.
+
+**Failure probability:** `P(outage)` over a window is the mean of the predicted
+`P(outage[t])` over runs and steps in that window. This matches the ground-truth definition
+of §1.5. Both the observational and the intervened rollout share the same context and
+residual draws, so their difference isolates the intervention.
+
+### 3.3 Graph fusion and stability
+
+`fuse(graphs, min_support)` combines several discovered graphs: different seeds, different
+time spans, or different methods.
+
+- A summary edge `X → Y` is kept if its pair is adjacent in at least `min_support` of the
+  graphs.
+- Its direction is the majority vote across those graphs.
+- Its lag is the most frequent one.
+- Its **stability** is the share of graphs that contain it.
+
+Stability is reported per edge and is also used to break contemporaneous cycles (§3.1).
+
+### 3.4 Evaluation against the ground-truth simulator
+
+**Graph:** the PCMCI+ graph discovered in Phase 2 (seed 42, the 3-day benchmark). Nothing
+about the true equations is used.
+
+**Training history:** `random_scenario(42, n_steps=10080, n_events=40)`, i.e. 7 simulated
+days of incidents. The 3-day discovery series is too thin for fitting equations. It only
+contains config pushes up to magnitude 0.62 and deploys up to 0.85, while the test incidents
+use 1.0. (Both are reported in §3.6.)
+
+**Test cases:** the four incident scenarios of §1.7, crossed with the interventions of the §1.8
+table, 14 cases in all. These scenarios are not in the training series.
+
+**Procedure for each case:**
+
+- **Truth:** `simulator.intervention_effect(scenario, do, seed, n_runs)`, i.e. the actual
+  observed and intervened `P(outage)` over the incident window.
+- **Learned:** run 0 of the observational simulation is the context, which supplies the
+  events and the exogenous roots. The learned model is rolled out observationally and under
+  `do()` over `[window_start - 60, window_end)`. `P(outage)` is measured on the incident
+  window.
+
+**Reported errors:**
+
+| Metric | Definition |
+|---|---|
+| `abs_error_do` | \|P̂(outage \| do) − P(outage \| do)\| |
+| `abs_error_effect` | \|Δ̂ − Δ\|, where Δ = P(outage) − P(outage \| do) |
+| direction accuracy | share of cases where the learned effect has the right sign; a \|Δ\| below 0.02 counts as "no effect" |
+| `latency_mae` | mean absolute error of the mean `api_latency_ms` trajectory under `do()`, in ms |
+
+Every summary is the mean over the 14 cases, together with `mae_p_observed`, the calibration
+error of the observational `P(outage)`. Two references separate graph error from
+function-fitting error:
+
+- the same pipeline with the **true parents** (oracle graph);
+- the **linear** regressor instead of trees.
+
+### 3.5 API
+
+All routes are under `/api` (FastAPI). Discoveries and fitted models are kept in an
+in-memory store, addressed by short ids.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /health` | service status |
+| `GET /scenarios` | built-in scenarios with events and incident windows |
+| `GET /graph/truth` | ground-truth variables and lagged edges |
+| `POST /discovery` | run discovery on a simulated benchmark (`seed`, `n_steps`, `n_events`, discovery config); returns id, graph and evaluation |
+| `GET /discovery/{id}` | discovered graph and its evaluation |
+| `GET /discovery/{id}/stability` | links sorted by stability (support) |
+| `POST /graph/fuse` | fuse several discoveries (`ids`, `min_support`); returns the fused graph, its evaluation and per-edge stability |
+| `POST /model` | fit a structural model on a discovery's graph (`discovery_id`, `regressor`, `train_steps` default 10080, `train_events` default 40; `train_steps: null` reuses the discovery data) |
+| `GET /model/{id}` | parents and fit quality per node |
+| `POST /whatif` | `do()` on a fitted model for a scenario (`model_id`, `scenario`, `interventions`, `n_runs`, `seed`, `window`, `compare_truth`); returns observed and intervened `P(outage)`, mean trajectories and, optionally, the ground-truth answer |
+
+Request and response bodies are Pydantic models, listed in `api/schemas.py`. Errors return
+`404` for an unknown id and `422` for an invalid variable or scenario.
+
+### 3.6 Results
+
+Settings: 14 cases, 50 runs, seed 42, `P(outage)` on each incident window. The learned graph
+is the Phase 2 seed-42 graph. Reproduce with
+`causaltwin.model.compare_to_truth(StructuralModel.fit(frame, graph))`.
+
+| Model | Calibration MAE (observed) | MAE P(outage \| do) | MAE effect | Direction accuracy | Latency MAE (ms) |
+|---|---|---|---|---|---|
+| **Learned graph, `gbm_linear`, refinement, 7-day history (default)** | 0.171 | 0.317 | **0.334** | **0.79** (11/14) | **30.2** |
+| Learned graph, same, without refinement | 0.186 | 0.323 | 0.398 | 0.64 | 30.1 |
+| Learned graph, 3-day history | 0.353 | 0.104 | 0.356 | 0.36 | 32.8 |
+| Learned graph, `linear` | 0.421 | 0.115 | 0.364 | 0.50 | 82.6 |
+| *Oracle: true parents, `gbm_linear`, 7-day history* | 0.191 | 0.070 | 0.133 | 0.86 | 35.8 |
+
+Development sweeps at 20 runs: plain `gbm` trees with the 7-day history reached MAE
+P(outage | do) of 0.79, because they flatten out above the training range. The fused
+unanimous graph (§3.3), despite precision 0.92, got only 0.14 direction accuracy: it drops
+edges the simulation needs, such as the outcome's parents.
+
+Per-case results of the default learned model (truth and learned, observed → under `do()`):
+
+| Scenario | Intervention | Truth | Learned | \|Δ̂ − Δ\| | Direction |
+|---|---|---|---|---|---|
+| bad_deploy | do(deploy=0) | 0.268 → 0.000 | 0.467 → 0.013 | 0.186 | ✓ |
+| bad_deploy | do(memory_util=55) | 0.268 → 0.000 | 0.467 → 0.012 | 0.187 | ✓ |
+| bad_deploy | do(gc_pause_ms=10) | 0.268 → 0.000 | 0.467 → 0.065 | 0.135 | ✓ |
+| bad_deploy | do(cpu_util=50) | 0.268 → 0.255 | 0.467 → 0.467 | 0.012 | ✓ |
+| bad_deploy | do(db_connections=60) | 0.268 → 0.294 | 0.467 → 0.665 | 0.171 | ✓ |
+| config_push | do(config_push=0) | 0.723 → 0.000 | 0.681 → 0.013 | 0.055 | ✓ |
+| config_push | do(cache_hit_rate=0.9) | 0.723 → 0.000 | 0.681 → 0.120 | 0.163 | ✓ |
+| config_push | do(db_connections=60) | 0.723 → 0.000 | 0.681 → 0.823 | 0.865 | ✗ |
+| traffic_spike | do(traffic_spike=0) | 0.734 → 0.000 | 0.395 → 0.013 | 0.352 | ✓ |
+| traffic_spike | do(db_connections=60) | 0.734 → 0.000 | 0.395 → 0.890 | 1.229 | ✗ |
+| traffic_spike | do(cpu_util=50) | 0.734 → 0.734 | 0.395 → 0.395 | 0.000 | ✓ |
+| compound | do(config_push=0) | 0.395 → 0.000 | 0.477 → 0.245 | 0.163 | ✓ |
+| compound | do(traffic_spike=0) | 0.395 → 0.000 | 0.477 → 0.423 | 0.341 | ✓ |
+| compound | do(db_connections=60) | 0.395 → 0.000 | 0.477 → 0.899 | 0.817 | ✗ |
+
+**Reading the results**
+
+- **Root-cause fixes are ranked correctly.** For every incident, the learned model predicts
+  that removing the causing event (`do(deploy=0)`, `do(config_push=0)`,
+  `do(traffic_spike=0)`) brings `P(outage)` near zero (≤ 0.013), as the truth does. It also
+  predicts that scaling CPU does nothing, in both the deploy and the spike incidents.
+  Mediator fixes (`memory_util`, `gc_pause_ms`, `cache_hit_rate`) also come out large and in
+  the right direction.
+- **One failure mode accounts for the three wrong directions: `do(db_connections=60)`.** The
+  learned model says freezing the DB pool *raises* outages. Two discovery errors carry over:
+  - discovery missed `db_connections → error_rate`, so freezing the pool does not cut the
+    path to errors;
+  - discovery added shortcuts (`config_push → db_latency_ms`, `traffic_spike → error_rate`),
+    so the events still reach errors around the frozen pool.
+  
+  Under the intervention, the DB-latency equation also sees a combination (pool at 60 % while
+  the config push is active) that never occurs in training. The oracle model gets these cases
+  right, which places the error in the graph, not in the function fitting.
+- **Levels are less reliable than rankings.** The observational calibration error is 0.17. For
+  example, the bad deploy is predicted at 0.47 against a true 0.27, and the traffic spike at
+  0.40 against 0.73. Effects should therefore be read comparatively ("which fix helps most"),
+  which is how Phase 5 uses them.
+- **History matters more than regressor choice.** With the 3-day history, the incidents in
+  the test scenarios exceed anything seen in training, and direction accuracy falls to 0.36.
+  Its low MAE on P(outage | do), 0.104, is misleading: it predicts almost no outages in any
+  case, which is close to the truth for the many interventions that do work.

@@ -1,0 +1,157 @@
+"""Request / response models for the HTTP API (methodology section 3.5)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class EventOut(BaseModel):
+    kind: str
+    start: int
+    end: int
+    magnitude: float
+    label: str
+
+
+class ScenarioOut(BaseModel):
+    name: str
+    description: str
+    n_steps: int
+    incident_window: tuple[int, int] | None
+    events: list[EventOut]
+
+
+class EdgeOut(BaseModel):
+    source: str
+    target: str
+    lag: int
+
+
+class TruthGraphOut(BaseModel):
+    variables: list[dict[str, Any]]
+    edges: list[EdgeOut]
+    self_lags: list[str]
+    confounders: list[str]
+    outcome: str
+
+
+class DiscoveryRequest(BaseModel):
+    seed: int | None = None
+    n_steps: int = Field(4320, ge=200, le=20160)
+    n_events: int = Field(12, ge=1, le=100)
+    method: Literal["pcmciplus", "pc", "granger"] = "pcmciplus"
+    tau_max: int = Field(1, ge=1, le=5)
+    alpha: float = Field(0.05, gt=0, lt=0.5)
+    window: int | None = Field(1440, ge=100)
+    step: int = Field(720, ge=1)
+    min_support: float = Field(0.5, gt=0, le=1)
+    log_skewed: bool = True
+    event_regimes: bool = False
+
+
+class LinkOut(BaseModel):
+    source: str
+    target: str
+    lag: int
+    kind: str
+    strength: float
+    pvalue: float
+    support: float
+
+
+class GraphOut(BaseModel):
+    method: str
+    variables: list[str]
+    dropped: list[str]
+    n_windows: int
+    settings: dict[str, Any]
+    links: list[LinkOut]
+
+
+class DiscoveryOut(BaseModel):
+    id: str
+    seed: int
+    n_steps: int
+    graph: GraphOut
+    evaluation: dict[str, Any]
+
+
+class StabilityOut(BaseModel):
+    id: str
+    links: list[LinkOut]
+
+
+class FuseRequest(BaseModel):
+    ids: list[str] = Field(..., min_length=1)
+    min_support: float = Field(0.5, gt=0, le=1)
+
+
+class FuseOut(BaseModel):
+    id: str
+    sources: list[str]
+    graph: GraphOut
+    evaluation: dict[str, Any]
+    stability: list[LinkOut]
+
+
+class ModelRequest(BaseModel):
+    discovery_id: str
+    regressor: Literal["gbm", "gbm_linear", "linear"] = "gbm_linear"
+    train_steps: int | None = Field(
+        10080,
+        ge=200,
+        le=40320,
+        description="Simulated training history (steps); null = reuse the discovery data",
+    )
+    train_events: int | None = Field(40, ge=1, le=200)
+
+
+class ModelOut(BaseModel):
+    id: str
+    discovery_id: str
+    summary: dict[str, Any]
+
+
+class InterventionIn(BaseModel):
+    variable: str
+    value: float
+    start: int | None = None
+    end: int | None = None
+
+    @model_validator(mode="after")
+    def _window(self) -> InterventionIn:
+        if self.start is not None and self.end is not None and self.start >= self.end:
+            raise ValueError("start must be < end")
+        return self
+
+
+class WhatIfRequest(BaseModel):
+    model_id: str
+    scenario: str
+    interventions: list[InterventionIn] = Field(..., min_length=1)
+    n_runs: int = Field(30, ge=1, le=500)
+    seed: int | None = None
+    window: tuple[int, int] | None = None
+    warmup: int = Field(60, ge=0, le=1440)
+    compare_truth: bool = False
+    trajectories: list[str] = Field(default_factory=lambda: ["api_latency_ms", "error_rate"])
+
+
+class ProbabilityOut(BaseModel):
+    observed: float
+    intervened: float
+    effect: float
+
+
+class WhatIfOut(BaseModel):
+    model_id: str
+    scenario: str
+    window: tuple[int, int]
+    rollout: tuple[int, int]
+    n_runs: int
+    seed: int
+    learned: ProbabilityOut
+    truth: ProbabilityOut | None = None
+    trajectories: dict[str, dict[str, list[float]]]
