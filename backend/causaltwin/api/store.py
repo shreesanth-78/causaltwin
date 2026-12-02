@@ -6,7 +6,7 @@ import hashlib
 import json
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Generic, TypeVar
 
 from causaltwin.discovery import DiscoveredGraph, GraphEvaluation
@@ -25,6 +25,7 @@ class DiscoveryRecord:
     frame: CausalFrame | None
     graph: DiscoveredGraph
     evaluation: GraphEvaluation
+    stability: dict = field(default_factory=dict)  # (n_boot, fraction) -> StabilityReport
 
 
 @dataclass
@@ -34,6 +35,7 @@ class ModelRecord:
     model: StructuralModel
     train_frame: CausalFrame | None = None
     baseline: object | None = None  # NaiveBaseline, fitted lazily on train_frame
+    ensembles: dict = field(default_factory=dict)  # k -> ModelEnsemble, fitted lazily
 
 
 class BoundedStore(Generic[T]):

@@ -8,8 +8,8 @@ other runs are in the batch.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
@@ -77,6 +77,8 @@ class SCMParams:
     db_ar: float = 0.5
     db_intercept: float = 15.0
     db_per_miss: float = 0.7
+    # Optional dependency cpu_util -> db_connections (0 = absent; used by regime shifts).
+    db_per_cpu: float = 0.0
     # db_latency_ms
     dblat_base: float = 5.0
     dblat_coef: float = 200.0
@@ -180,6 +182,8 @@ def _equation(
     if name == "db_connections":
         misses = cur["traffic_rps"] * (1.0 - cur["cache_hit_rate"])
         target = p.db_intercept + p.db_per_miss * misses
+        if p.db_per_cpu:
+            target = target + p.db_per_cpu * cur["cpu_util"]
         val = p.db_ar * prev["db_connections"] + (1.0 - p.db_ar) * target
         return _clip(val + s["db_connections"] * u["db_connections"], 0.0, 100.0)
     if name == "db_latency_ms":
@@ -272,13 +276,20 @@ def simulate(
     n_runs: int = 1,
     interventions: Mapping[str, float] | list[Intervention] | tuple[Intervention, ...] = (),
     params: SCMParams = DEFAULT_PARAMS,
+    regimes: Sequence[tuple[int, SCMParams]] = (),
 ) -> SimulationResult:
     """Simulate ``scenario`` under optional ``do()`` interventions.
 
     ``interventions`` is either ``{"var": value}`` (whole horizon) or a list of
     :class:`Intervention`. An intervened variable ignores its structural equation -- all
     incoming edges, its own lag and its noise -- while it is active.
+
+    ``regimes`` switches the structural equations mid-run: ``[(T, params_B), ...]`` uses
+    ``params_B`` from step ``T`` on (methodology 5.4). The noise is unchanged.
     """
+    switches = sorted(regimes, key=lambda r: r[0])
+    if any(t < 0 for t, _ in switches):
+        raise ValueError("Regime switch times must be >= 0")
     if seed is None:
         from causaltwin.config import get_settings
 
@@ -300,7 +311,11 @@ def simulate(
     data = {name: np.empty((n_runs, n)) for name in VARIABLE_NAMES}
     prev = {name: np.full(n_runs, INITIAL_STATE[name]) for name in VARIABLE_NAMES}
 
+    current = params
+    pending = list(switches)
     for t in range(n):
+        while pending and pending[0][0] <= t:
+            current = pending.pop(0)[1]
         u = {name: noise[:, t, i] for i, name in enumerate(NOISY_VARIABLES)}
         cur: dict[str, np.ndarray] = {}
         for name in order:
@@ -310,8 +325,51 @@ def simulate(
             elif name in EVENT_VARIABLES:
                 cur[name] = np.full(n_runs, events[name][t])
             else:
-                cur[name] = _equation(name, t, cur, prev, u, params)
+                cur[name] = _equation(name, t, cur, prev, u, current)
             data[name][:, t] = cur[name]
         prev = cur
 
     return SimulationResult(scenario, seed, ivs, data)
+
+
+# --- regime shifts and parameter-dependent ground truth -------------------------------
+
+# Coefficient that carries each removable edge: the edge exists iff the coefficient != 0.
+EDGE_COEFFICIENTS: dict[tuple[str, str, int], str] = {
+    ("traffic_spike", "traffic_rps", 0): "traffic_spike_gain",
+    ("traffic_rps", "cpu_util", 0): "cpu_per_rps",
+    ("traffic_rps", "cache_hit_rate", 0): "cache_per_rps",
+    ("traffic_rps", "db_connections", 0): "db_per_miss",
+    ("traffic_rps", "api_latency_ms", 0): "api_per_rps",
+    ("deploy", "cpu_util", 0): "cpu_deploy",
+    ("deploy", "memory_util", 0): "mem_deploy_leak",
+    ("config_push", "cache_hit_rate", 0): "cache_config",
+    ("cpu_util", "api_latency_ms", 0): "api_per_cpu",
+    ("memory_util", "gc_pause_ms", 1): "gc_coef",
+    ("cache_hit_rate", "db_connections", 0): "db_per_miss",
+    ("db_connections", "db_latency_ms", 1): "dblat_coef",
+    ("db_connections", "error_rate", 0): "err_per_pool",
+    ("db_latency_ms", "api_latency_ms", 1): "api_per_dblat",
+    ("api_latency_ms", "error_rate", 0): "err_per_ms",
+}
+# Edges that are absent by default and appear when their coefficient is non-zero.
+OPTIONAL_EDGES: dict[tuple[str, str, int], str] = {
+    ("cpu_util", "db_connections", 0): "db_per_cpu",
+}
+
+
+def truth_edges(params: SCMParams = DEFAULT_PARAMS) -> tuple[tuple[str, str, int], ...]:
+    """Effective ground-truth edges ``(parent, child, lag)`` under ``params``."""
+    from causaltwin.simulator.graph import EDGES
+
+    kept = [e for e in EDGES if getattr(params, EDGE_COEFFICIENTS.get(e, ""), 1.0) != 0]
+    added = [e for e, coef in OPTIONAL_EDGES.items() if getattr(params, coef) != 0]
+    return tuple(kept + added)
+
+
+REGIME_SHIFTS: dict[str, SCMParams] = {
+    # The TTL config no longer matters (cache bypass) and a CPU-bound DB driver holds
+    # connections longer: removes config_push -> cache_hit_rate, adds cpu_util ->
+    # db_connections.
+    "cache_bypass_cpu_db": replace(DEFAULT_PARAMS, cache_config=0.0, db_per_cpu=0.4),
+}

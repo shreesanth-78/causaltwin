@@ -7,7 +7,7 @@
 | 2 | Ingest + causal discovery + graph evaluation | ✅ Complete (2026-12-02): graph F1 0.70 | PR #3, `phase-2-complete`. **Ingest** (`ingest/`, planned as its own phase) and **discovery** (`discovery/`) were both delivered here |
 | 3 | Learned structural model, `do()` what-if, graph fusion | ✅ Complete (2026-12-02): what-if direction accuracy 0.79 | PR #4, `phase-3-complete`. **Initial API routes** (scenarios, truth graph, discovery, stability, fusion, model, what-if) were delivered here |
 | 4 | Recommendation engine and the Correlation Trap | ✅ Complete (2026-12-02): prevented 100 % vs naive 61 % | PR #5, `phase-4-complete` (`POST /recommend`, `make eval`); decision-time isolation, incident counts and faster court in the Phase 4 cleanup PR |
-| 5 | Confidence & Drift | Not started | |
+| 5 | Confidence & Drift | ✅ Complete (2026-12-02): drift 4/4 detected, 0 false alarms | PR #7, `phase-5-complete` |
 | 6 | Streaming API & Dashboard | Not started | |
 | 7 | Grounded Explanation & Scoreboard | Not started | |
 | 8 | Hardening, Docs & Deploy | Not started | Docker lands here |
@@ -102,6 +102,29 @@
       4 `no_incident`. Causal optimizer prevented 100 % with 0 % traps (mean true reduction
       0.516); naive XGBoost + SHAP prevented 61 % with 39 % traps (0.351).** Naive warms an
       already-healthy cache in every bad deploy and mostly scales CPU in config pushes.
+
+## Phase 5 checklist
+
+- [x] `confidence/stability.py`: bootstrap edge stability over contiguous subsamples, with
+      confidence bands and calibration against the truth
+- [x] `confidence/intervals.py`: ensemble effect intervals (parameter uncertainty, optional
+      bootstrap graphs), with `P(outage | do)` intervals and significance
+- [x] `confidence/refute.py`: DoWhy placebo / random-common-cause / data-subset refutations,
+      returning robust / fragile / inconclusive with reasons
+- [x] `confidence/drift.py`: mechanism-residual drift detector (KS + robust median shift),
+      change-point refinement, and re-learning of graph and model
+- [x] Simulator: mid-run regime switches (`regimes=`), `truth_edges(params)`, and the
+      `cache_bypass_cpu_db` topology shift. Default results are bit-identical.
+- [x] API: `POST /discovery/{id}/bootstrap`, `POST /discovery/{id}/refute`, `POST /drift`;
+      `POST /whatif` with `uncertainty: true`; `make eval-confidence`
+- [x] **Results:**
+  - Drift: 4/4 shifts detected with the exact change point and 0/4 false alarms.
+    Re-learning adds `cpu_util → db_connections` and drops `config_push → cache_hit_rate`
+    in 4/4 streams, and graph F1 on the new regime goes from 0.65 to 0.755.
+  - Refutation: 14/14 true edges robust, 2/8 false edges flagged.
+  - Intervals: 50 % coverage; misses all graph-induced errors.
+  - Stability: high-band precision 0.67; low band all true (threshold edges).
+- [x] CI green on PR, merged, tagged `phase-5-complete`
 
 ## Notes
 

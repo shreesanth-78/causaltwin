@@ -181,3 +181,70 @@ def test_recommend_returns_no_ground_truth_unless_asked(model):
     assert body["causal"]["details"]["decision_time"] == 1107
     too_late = req | {"detection_delay": 200}
     assert client.post("/api/recommend", json=too_late).status_code == 422
+
+
+def test_bootstrap_and_refute_routes(discovery):
+    boot = client.post(f"/api/discovery/{discovery['id']}/bootstrap", json={"n_boot": 3})
+    assert boot.status_code == 200, boot.text
+    body = boot.json()
+    assert body["report"]["n_boot"] == 3 and set(body["calibration"]) == {"high", "medium", "low"}
+    assert all(0 <= e["stability"] <= 1 for e in body["report"]["edges"])
+    again = client.post(f"/api/discovery/{discovery['id']}/bootstrap", json={"n_boot": 3})
+    assert again.json() == body
+
+    one = client.post(
+        f"/api/discovery/{discovery['id']}/refute",
+        json={
+            "edges": [{"source": "traffic_rps", "target": "cpu_util", "lag": 0}],
+            "num_simulations": 5,
+        },
+    )
+    assert one.status_code == 200, one.text
+    edge = one.json()["edges"][0]
+    assert (
+        edge["verdict"] in {"robust", "fragile", "inconclusive"} and edge["tests"] or edge["reason"]
+    )
+    bad = client.post(
+        f"/api/discovery/{discovery['id']}/refute",
+        json={"edges": [{"source": "nope", "target": "cpu_util"}]},
+    )
+    assert bad.status_code == 422
+    assert client.post("/api/discovery/disc_x/bootstrap", json={}).status_code == 404
+
+
+def test_whatif_with_uncertainty_interval(model):
+    req = {
+        "model_id": model["id"],
+        "scenario": "traffic_spike",
+        "interventions": [{"variable": "traffic_spike", "value": 0}],
+        "n_runs": 4,
+        "uncertainty": True,
+        "ensemble_size": 2,
+        "trajectories": [],
+    }
+    body = client.post("/api/whatif", json=req).json()
+    iv = body["interval"]
+    lo, hi = iv["effect_interval"]
+    assert lo <= iv["effect"] <= hi and iv["level"] == 0.95
+    assert len(iv["member_effects"]) == 2
+    assert client.post("/api/whatif", json=req | {"level": 0.5}).status_code == 422
+
+
+def test_drift_route_shift_and_control(model):
+    shifted = client.post(
+        "/api/drift", json={"model_id": model["id"], "n_steps": 4320, "n_events": 10, "seed": 7}
+    )
+    assert shifted.status_code == 200, shifted.text
+    rep = shifted.json()["report"]
+    assert shifted.json()["switch_at"] == 2160
+    assert rep["status"] in {"drift_detected", "relearned"}
+    assert rep["scan"]["drift"] is True
+    control = client.post(
+        "/api/drift",
+        json={"model_id": model["id"], "n_steps": 4320, "n_events": 10, "seed": 7, "shift": None},
+    )
+    assert control.status_code == 200
+    assert (
+        client.post("/api/drift", json={"model_id": model["id"], "shift": "nope"}).status_code
+        == 422
+    )

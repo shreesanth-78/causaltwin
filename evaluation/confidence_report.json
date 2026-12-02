@@ -1,0 +1,1958 @@
+{
+ "seed": 42,
+ "stability": {
+  "n_boot": 20,
+  "calibration": {
+   "high": {
+    "n": 15,
+    "correct": 10,
+    "precision": 0.6667
+   },
+   "medium": {
+    "n": 4,
+    "correct": 1,
+    "precision": 0.25
+   },
+   "low": {
+    "n": 3,
+    "correct": 3,
+    "precision": 1.0
+   }
+  },
+  "edges": [
+   {
+    "source": "cache_hit_rate",
+    "target": "db_latency_ms",
+    "lag_mode": 1,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "config_push",
+    "target": "cache_hit_rate",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "config_push",
+    "target": "db_connections",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "config_push",
+    "target": "db_latency_ms",
+    "lag_mode": 1,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "db_connections",
+    "target": "db_latency_ms",
+    "lag_mode": 1,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "db_latency_ms",
+    "target": "api_latency_ms",
+    "lag_mode": 1,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "deploy",
+    "target": "cpu_util",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "deploy",
+    "target": "memory_util",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "error_rate",
+    "target": "outage",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "cache_hit_rate",
+    "target": "db_connections",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 0.95,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_rps",
+    "target": "cpu_util",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 0.95,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_rps",
+    "target": "db_connections",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 0.95,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "gc_pause_ms",
+    "target": "api_latency_ms",
+    "lag_mode": 0,
+    "stability": 1.0,
+    "direction_agreement": 0.65,
+    "confidence": "medium",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_spike",
+    "target": "db_latency_ms",
+    "lag_mode": 1,
+    "stability": 0.85,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_spike",
+    "target": "traffic_rps",
+    "lag_mode": 0,
+    "stability": 0.85,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_spike",
+    "target": "api_latency_ms",
+    "lag_mode": 0,
+    "stability": 0.8,
+    "direction_agreement": 1.0,
+    "confidence": "high",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_spike",
+    "target": "cpu_util",
+    "lag_mode": 0,
+    "stability": 0.75,
+    "direction_agreement": 1.0,
+    "confidence": "medium",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_spike",
+    "target": "error_rate",
+    "lag_mode": 0,
+    "stability": 0.75,
+    "direction_agreement": 1.0,
+    "confidence": "medium",
+    "in_graph": true
+   },
+   {
+    "source": "traffic_spike",
+    "target": "outage",
+    "lag_mode": 0,
+    "stability": 0.75,
+    "direction_agreement": 1.0,
+    "confidence": "medium",
+    "in_graph": true
+   },
+   {
+    "source": "memory_util",
+    "target": "gc_pause_ms",
+    "lag_mode": 1,
+    "stability": 0.2,
+    "direction_agreement": 1.0,
+    "confidence": "low",
+    "in_graph": true
+   },
+   {
+    "source": "api_latency_ms",
+    "target": "outage",
+    "lag_mode": 0,
+    "stability": 0.15,
+    "direction_agreement": 1.0,
+    "confidence": "low",
+    "in_graph": true
+   },
+   {
+    "source": "api_latency_ms",
+    "target": "error_rate",
+    "lag_mode": 0,
+    "stability": 0.05,
+    "direction_agreement": 1.0,
+    "confidence": "low",
+    "in_graph": true
+   }
+  ]
+ },
+ "refutation": {
+  "counts": {
+   "robust": 20,
+   "fragile": 0,
+   "inconclusive": 2
+  },
+  "against_truth": {
+   "true_edges": {
+    "n": 14,
+    "robust": 14,
+    "fragile": 0,
+    "inconclusive": 0
+   },
+   "false_edges": {
+    "n": 8,
+    "robust": 6,
+    "fragile": 0,
+    "inconclusive": 2
+   }
+  },
+  "edges": [
+   {
+    "source": "api_latency_ms",
+    "target": "error_rate",
+    "lag": 0,
+    "estimate": 0.2962,
+    "common_causes": [
+     "api_latency_ms__lag1",
+     "db_latency_ms__lag1",
+     "error_rate__lag1",
+     "gc_pause_ms__lag0",
+     "traffic_spike__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00115,
+      "p_value": 0.3648,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.29628,
+      "p_value": 0.4357,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.2953,
+      "p_value": 0.494,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "api_latency_ms",
+    "target": "outage",
+    "lag": 0,
+    "estimate": 0.10965,
+    "common_causes": [
+     "api_latency_ms__lag1",
+     "db_latency_ms__lag1",
+     "error_rate__lag0",
+     "gc_pause_ms__lag0",
+     "outage__lag1",
+     "traffic_spike__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 0.00045,
+      "p_value": 0.437,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.10951,
+      "p_value": 0.4101,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.11685,
+      "p_value": 0.4489,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "cache_hit_rate",
+    "target": "db_connections",
+    "lag": 0,
+    "estimate": -0.41304,
+    "common_causes": [
+     "config_push__lag0",
+     "db_connections__lag1",
+     "traffic_rps__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 0.00023,
+      "p_value": 0.4587,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": -0.41312,
+      "p_value": 0.3476,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": -0.41443,
+      "p_value": 0.3584,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "cache_hit_rate",
+    "target": "db_latency_ms",
+    "lag": 1,
+    "estimate": -0.11381,
+    "common_causes": [
+     "config_push__lag1",
+     "db_connections__lag1",
+     "db_latency_ms__lag1",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 0.00053,
+      "p_value": 0.3972,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": -0.11378,
+      "p_value": 0.4299,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": -0.11302,
+      "p_value": 0.4353,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "config_push",
+    "target": "cache_hit_rate",
+    "lag": 0,
+    "estimate": -0.96525,
+    "common_causes": [
+     "cache_hit_rate__lag1",
+     "config_push__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 0.00275,
+      "p_value": 0.3268,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": -0.9652,
+      "p_value": 0.4067,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": -0.96441,
+      "p_value": 0.4707,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "config_push",
+    "target": "db_connections",
+    "lag": 0,
+    "estimate": -0.01319,
+    "common_causes": [
+     "cache_hit_rate__lag0",
+     "config_push__lag1",
+     "db_connections__lag1",
+     "traffic_rps__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "inconclusive",
+    "reason": "no detectable effect to refute (estimate -0.0132 sd, p = 0.362)",
+    "tests": []
+   },
+   {
+    "source": "config_push",
+    "target": "db_latency_ms",
+    "lag": 1,
+    "estimate": 0.35288,
+    "common_causes": [
+     "cache_hit_rate__lag1",
+     "config_push__lag2",
+     "db_connections__lag1",
+     "db_latency_ms__lag1",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4318,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00142,
+      "p_value": 0.3351,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.35284,
+      "p_value": 0.41,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.33072,
+      "p_value": 0.3106,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "db_connections",
+    "target": "db_latency_ms",
+    "lag": 1,
+    "estimate": 0.27895,
+    "common_causes": [
+     "cache_hit_rate__lag1",
+     "config_push__lag1",
+     "db_connections__lag2",
+     "db_latency_ms__lag1",
+     "traffic_rps__lag1",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4318,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00109,
+      "p_value": 0.3224,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.27894,
+      "p_value": 0.4742,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.28253,
+      "p_value": 0.3686,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "db_latency_ms",
+    "target": "api_latency_ms",
+    "lag": 1,
+    "estimate": 0.61267,
+    "common_causes": [
+     "api_latency_ms__lag1",
+     "cache_hit_rate__lag2",
+     "config_push__lag2",
+     "db_connections__lag2",
+     "db_latency_ms__lag2",
+     "gc_pause_ms__lag0",
+     "traffic_spike__lag0",
+     "traffic_spike__lag2"
+    ],
+    "n_rows": 4318,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00059,
+      "p_value": 0.3336,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.61267,
+      "p_value": 0.4926,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.6137,
+      "p_value": 0.4441,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "deploy",
+    "target": "cpu_util",
+    "lag": 0,
+    "estimate": 0.23113,
+    "common_causes": [
+     "cpu_util__lag1",
+     "deploy__lag1",
+     "traffic_rps__lag0",
+     "traffic_spike__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.0008,
+      "p_value": 0.3816,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.2311,
+      "p_value": 0.3999,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.23102,
+      "p_value": 0.4947,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "deploy",
+    "target": "memory_util",
+    "lag": 0,
+    "estimate": 0.02496,
+    "common_causes": [
+     "deploy__lag1",
+     "memory_util__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 0.00013,
+      "p_value": 0.356,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.02496,
+      "p_value": 0.4342,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.02481,
+      "p_value": 0.4492,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "error_rate",
+    "target": "outage",
+    "lag": 0,
+    "estimate": 0.81586,
+    "common_causes": [
+     "api_latency_ms__lag0",
+     "error_rate__lag1",
+     "outage__lag1",
+     "traffic_spike__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00142,
+      "p_value": 0.3813,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.81581,
+      "p_value": 0.3997,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.80336,
+      "p_value": 0.4265,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "gc_pause_ms",
+    "target": "api_latency_ms",
+    "lag": 0,
+    "estimate": 0.8781,
+    "common_causes": [
+     "api_latency_ms__lag1",
+     "db_latency_ms__lag1",
+     "gc_pause_ms__lag1",
+     "memory_util__lag1",
+     "traffic_spike__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 0.00012,
+      "p_value": 0.4542,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.87812,
+      "p_value": 0.4541,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.87567,
+      "p_value": 0.4307,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "memory_util",
+    "target": "gc_pause_ms",
+    "lag": 1,
+    "estimate": 0.44524,
+    "common_causes": [
+     "deploy__lag1",
+     "gc_pause_ms__lag1",
+     "memory_util__lag2"
+    ],
+    "n_rows": 4318,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 1e-05,
+      "p_value": 0.49,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.44537,
+      "p_value": 0.3669,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.44064,
+      "p_value": 0.3809,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "traffic_rps",
+    "target": "cpu_util",
+    "lag": 0,
+    "estimate": 0.31177,
+    "common_causes": [
+     "cpu_util__lag1",
+     "deploy__lag0",
+     "traffic_rps__lag1",
+     "traffic_spike__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00026,
+      "p_value": 0.4602,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.31176,
+      "p_value": 0.4288,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.31177,
+      "p_value": 0.5,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "traffic_rps",
+    "target": "db_connections",
+    "lag": 0,
+    "estimate": 0.24641,
+    "common_causes": [
+     "cache_hit_rate__lag0",
+     "config_push__lag0",
+     "db_connections__lag1",
+     "traffic_rps__lag1",
+     "traffic_spike__lag0"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 0.00067,
+      "p_value": 0.4067,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.24639,
+      "p_value": 0.4447,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.24394,
+      "p_value": 0.3372,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "traffic_spike",
+    "target": "api_latency_ms",
+    "lag": 0,
+    "estimate": 0.08552,
+    "common_causes": [
+     "api_latency_ms__lag1",
+     "db_latency_ms__lag1",
+     "gc_pause_ms__lag0",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00036,
+      "p_value": 0.354,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.08554,
+      "p_value": 0.356,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.07976,
+      "p_value": 0.3916,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "traffic_spike",
+    "target": "cpu_util",
+    "lag": 0,
+    "estimate": 0.00724,
+    "common_causes": [
+     "cpu_util__lag1",
+     "deploy__lag0",
+     "traffic_rps__lag0",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "inconclusive",
+    "reason": "no detectable effect to refute (estimate 0.0072 sd, p = 0.566)",
+    "tests": []
+   },
+   {
+    "source": "traffic_spike",
+    "target": "db_latency_ms",
+    "lag": 1,
+    "estimate": 0.26114,
+    "common_causes": [
+     "cache_hit_rate__lag1",
+     "config_push__lag1",
+     "db_connections__lag1",
+     "db_latency_ms__lag1",
+     "traffic_spike__lag2"
+    ],
+    "n_rows": 4318,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00038,
+      "p_value": 0.4173,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.26118,
+      "p_value": 0.416,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.24793,
+      "p_value": 0.4327,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "traffic_spike",
+    "target": "error_rate",
+    "lag": 0,
+    "estimate": 0.20104,
+    "common_causes": [
+     "api_latency_ms__lag0",
+     "error_rate__lag1",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00135,
+      "p_value": 0.3486,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.20105,
+      "p_value": 0.4845,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.20251,
+      "p_value": 0.4951,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "traffic_spike",
+    "target": "outage",
+    "lag": 0,
+    "estimate": 0.1122,
+    "common_causes": [
+     "api_latency_ms__lag0",
+     "error_rate__lag0",
+     "outage__lag1",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": 9e-05,
+      "p_value": 0.4792,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.11224,
+      "p_value": 0.3975,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.11737,
+      "p_value": 0.4725,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   },
+   {
+    "source": "traffic_spike",
+    "target": "traffic_rps",
+    "lag": 0,
+    "estimate": 0.70232,
+    "common_causes": [
+     "traffic_rps__lag1",
+     "traffic_spike__lag1"
+    ],
+    "n_rows": 4319,
+    "verdict": "robust",
+    "reason": "",
+    "tests": [
+     {
+      "name": "placebo_treatment",
+      "new_effect": -0.00086,
+      "p_value": 0.4036,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "random_common_cause",
+      "new_effect": 0.70232,
+      "p_value": 0.4973,
+      "passed": true,
+      "note": ""
+     },
+     {
+      "name": "data_subset",
+      "new_effect": 0.69597,
+      "p_value": 0.4446,
+      "passed": true,
+      "note": ""
+     }
+    ]
+   }
+  ]
+ },
+ "intervals": {
+  "ensemble": 5,
+  "n_runs": 30,
+  "coverage": 0.5,
+  "direction_accuracy": 0.7857,
+  "mean_width": 0.3473,
+  "significant": 9,
+  "cases": [
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "deploy": 0.0
+    },
+    "true_effect": 0.2677,
+    "level": 0.95,
+    "window": [
+     600,
+     780
+    ],
+    "p_observed": 0.4305,
+    "p_do": 0.0121,
+    "p_do_interval": [
+     0.0,
+     0.0745
+    ],
+    "effect": 0.4184,
+    "effect_interval": [
+     0.266,
+     0.5709
+    ],
+    "significant": true,
+    "member_effects": [
+     0.5631,
+     0.6658,
+     0.6488,
+     0.4969,
+     0.5142
+    ],
+    "mc_se": 0.01232,
+    "covers_truth": true,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "memory_util": 55.0
+    },
+    "true_effect": 0.2677,
+    "level": 0.95,
+    "window": [
+     600,
+     780
+    ],
+    "p_observed": 0.4305,
+    "p_do": 0.0134,
+    "p_do_interval": [
+     0.0,
+     0.083
+    ],
+    "effect": 0.4171,
+    "effect_interval": [
+     0.2625,
+     0.5718
+    ],
+    "significant": true,
+    "member_effects": [
+     0.5514,
+     0.6661,
+     0.6478,
+     0.4924,
+     0.5175
+    ],
+    "mc_se": 0.01258,
+    "covers_truth": true,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "gc_pause_ms": 10.0
+    },
+    "true_effect": 0.2677,
+    "level": 0.95,
+    "window": [
+     600,
+     780
+    ],
+    "p_observed": 0.4305,
+    "p_do": 0.0605,
+    "p_do_interval": [
+     0.0,
+     0.1851
+    ],
+    "effect": 0.37,
+    "effect_interval": [
+     0.2121,
+     0.5278
+    ],
+    "significant": true,
+    "member_effects": [
+     0.541,
+     0.6243,
+     0.5098,
+     0.4154,
+     0.4641
+    ],
+    "mc_se": 0.01472,
+    "covers_truth": true,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "cpu_util": 50.0
+    },
+    "true_effect": 0.0122,
+    "level": 0.95,
+    "window": [
+     600,
+     780
+    ],
+    "p_observed": 0.4305,
+    "p_do": 0.4305,
+    "p_do_interval": [
+     0.2547,
+     0.6062
+    ],
+    "effect": 0.0,
+    "effect_interval": [
+     0.0,
+     0.0
+    ],
+    "significant": false,
+    "member_effects": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "mc_se": 0.0,
+    "covers_truth": false,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "true_effect": -0.0266,
+    "level": 0.95,
+    "window": [
+     600,
+     780
+    ],
+    "p_observed": 0.4305,
+    "p_do": 0.6818,
+    "p_do_interval": [
+     0.5136,
+     0.85
+    ],
+    "effect": -0.2513,
+    "effect_interval": [
+     -0.3671,
+     -0.1356
+    ],
+    "significant": true,
+    "member_effects": [
+     -0.1454,
+     -0.2151,
+     -0.241,
+     -0.2415,
+     -0.2972
+    ],
+    "mc_se": 0.02127,
+    "covers_truth": false,
+    "direction_correct": true
+   },
+   {
+    "scenario": "config_push",
+    "interventions": {
+     "config_push": 0.0
+    },
+    "true_effect": 0.7232,
+    "level": 0.95,
+    "window": [
+     1100,
+     1180
+    ],
+    "p_observed": 0.678,
+    "p_do": 0.0071,
+    "p_do_interval": [
+     0.0,
+     0.0659
+    ],
+    "effect": 0.6709,
+    "effect_interval": [
+     0.5609,
+     0.7808
+    ],
+    "significant": true,
+    "member_effects": [
+     0.5896,
+     0.7406,
+     0.6416,
+     0.6676,
+     0.6807
+    ],
+    "mc_se": 0.01,
+    "covers_truth": true,
+    "direction_correct": true
+   },
+   {
+    "scenario": "config_push",
+    "interventions": {
+     "cache_hit_rate": 0.9
+    },
+    "true_effect": 0.7232,
+    "level": 0.95,
+    "window": [
+     1100,
+     1180
+    ],
+    "p_observed": 0.678,
+    "p_do": 0.1087,
+    "p_do_interval": [
+     0.0,
+     0.2433
+    ],
+    "effect": 0.5692,
+    "effect_interval": [
+     0.3999,
+     0.7386
+    ],
+    "significant": true,
+    "member_effects": [
+     0.5456,
+     0.7092,
+     0.58,
+     0.5111,
+     0.656
+    ],
+    "mc_se": 0.02982,
+    "covers_truth": true,
+    "direction_correct": true
+   },
+   {
+    "scenario": "config_push",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "true_effect": 0.7232,
+    "level": 0.95,
+    "window": [
+     1100,
+     1180
+    ],
+    "p_observed": 0.678,
+    "p_do": 0.8845,
+    "p_do_interval": [
+     0.6649,
+     1.0
+    ],
+    "effect": -0.2066,
+    "effect_interval": [
+     -0.4358,
+     0.0227
+    ],
+    "significant": false,
+    "member_effects": [
+     -0.0528,
+     -0.0253,
+     -0.2497,
+     -0.1852,
+     -0.2664
+    ],
+    "mc_se": 0.03589,
+    "covers_truth": false,
+    "direction_correct": false
+   },
+   {
+    "scenario": "traffic_spike",
+    "interventions": {
+     "traffic_spike": 0.0
+    },
+    "true_effect": 0.7343,
+    "level": 0.95,
+    "window": [
+     330,
+     390
+    ],
+    "p_observed": 0.4005,
+    "p_do": 0.0156,
+    "p_do_interval": [
+     0.0,
+     0.128
+    ],
+    "effect": 0.3849,
+    "effect_interval": [
+     0.1626,
+     0.6073
+    ],
+    "significant": true,
+    "member_effects": [
+     0.3457,
+     0.5903,
+     0.4209,
+     0.371,
+     0.5109
+    ],
+    "mc_se": 0.05039,
+    "covers_truth": false,
+    "direction_correct": true
+   },
+   {
+    "scenario": "traffic_spike",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "true_effect": 0.7343,
+    "level": 0.95,
+    "window": [
+     330,
+     390
+    ],
+    "p_observed": 0.4005,
+    "p_do": 0.9333,
+    "p_do_interval": [
+     0.8057,
+     1.0
+    ],
+    "effect": -0.5328,
+    "effect_interval": [
+     -0.7186,
+     -0.347
+    ],
+    "significant": true,
+    "member_effects": [
+     -0.4945,
+     -0.3308,
+     -0.4894,
+     -0.5233,
+     -0.4448
+    ],
+    "mc_se": 0.05706,
+    "covers_truth": false,
+    "direction_correct": false
+   },
+   {
+    "scenario": "traffic_spike",
+    "interventions": {
+     "cpu_util": 50.0
+    },
+    "true_effect": 0.0,
+    "level": 0.95,
+    "window": [
+     330,
+     390
+    ],
+    "p_observed": 0.4005,
+    "p_do": 0.4005,
+    "p_do_interval": [
+     0.2287,
+     0.5724
+    ],
+    "effect": 0.0,
+    "effect_interval": [
+     0.0,
+     0.0
+    ],
+    "significant": false,
+    "member_effects": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "mc_se": 0.0,
+    "covers_truth": true,
+    "direction_correct": true
+   },
+   {
+    "scenario": "compound",
+    "interventions": {
+     "config_push": 0.0
+    },
+    "true_effect": 0.395,
+    "level": 0.95,
+    "window": [
+     900,
+     1000
+    ],
+    "p_observed": 0.4842,
+    "p_do": 0.2813,
+    "p_do_interval": [
+     0.1816,
+     0.3809
+    ],
+    "effect": 0.203,
+    "effect_interval": [
+     -0.042,
+     0.448
+    ],
+    "significant": false,
+    "member_effects": [
+     0.2506,
+     0.2075,
+     0.2539,
+     0.2425,
+     -0.0303
+    ],
+    "mc_se": 0.02864,
+    "covers_truth": true,
+    "direction_correct": true
+   },
+   {
+    "scenario": "compound",
+    "interventions": {
+     "traffic_spike": 0.0
+    },
+    "true_effect": 0.395,
+    "level": 0.95,
+    "window": [
+     900,
+     1000
+    ],
+    "p_observed": 0.4842,
+    "p_do": 0.4642,
+    "p_do_interval": [
+     0.408,
+     0.5204
+    ],
+    "effect": 0.02,
+    "effect_interval": [
+     -0.2789,
+     0.319
+    ],
+    "significant": false,
+    "member_effects": [
+     0.1091,
+     0.0199,
+     0.1057,
+     0.0794,
+     -0.2487
+    ],
+    "mc_se": 0.02403,
+    "covers_truth": false,
+    "direction_correct": true
+   },
+   {
+    "scenario": "compound",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "true_effect": 0.395,
+    "level": 0.95,
+    "window": [
+     900,
+     1000
+    ],
+    "p_observed": 0.4842,
+    "p_do": 0.8989,
+    "p_do_interval": [
+     0.7896,
+     1.0
+    ],
+    "effect": -0.4147,
+    "effect_interval": [
+     -0.8047,
+     -0.0247
+    ],
+    "significant": true,
+    "member_effects": [
+     -0.2627,
+     -0.414,
+     -0.26,
+     -0.382,
+     -0.7382
+    ],
+    "mc_se": 0.03753,
+    "covers_truth": false,
+    "direction_correct": false
+   }
+  ]
+ },
+ "drift": {
+  "shift": "cache_bypass_cpu_db",
+  "switch_at": 4320,
+  "detected": 4,
+  "false_alarms": 0,
+  "exact_change_point": 4,
+  "db_connections_flagged": 4,
+  "relearned_adds_cpu_db": 4,
+  "relearned_removes_config_cache": 4,
+  "mean_old_f1_after": 0.65,
+  "mean_new_f1_after": 0.7553,
+  "runs": [
+   {
+    "seed": 1042,
+    "stream": "shift",
+    "status": "relearned",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": true,
+     "change_point": 4320,
+     "detected_at": 5040,
+     "changed_nodes": [
+      "db_connections"
+     ],
+     "n_windows": 9
+    },
+    "true_change_point": 4320,
+    "detection_delay": 720,
+    "edges_added": [
+     [
+      "cpu_util",
+      "db_connections"
+     ],
+     [
+      "db_latency_ms",
+      "traffic_rps"
+     ],
+     [
+      "deploy",
+      "outage"
+     ],
+     [
+      "error_rate",
+      "api_latency_ms"
+     ],
+     [
+      "gc_pause_ms",
+      "outage"
+     ],
+     [
+      "traffic_rps",
+      "cache_hit_rate"
+     ],
+     [
+      "traffic_spike",
+      "db_connections"
+     ]
+    ],
+    "edges_removed": [
+     [
+      "api_latency_ms",
+      "error_rate"
+     ],
+     [
+      "cache_hit_rate",
+      "db_latency_ms"
+     ],
+     [
+      "config_push",
+      "cache_hit_rate"
+     ],
+     [
+      "config_push",
+      "db_connections"
+     ],
+     [
+      "config_push",
+      "db_latency_ms"
+     ],
+     [
+      "memory_util",
+      "gc_pause_ms"
+     ],
+     [
+      "traffic_spike",
+      "api_latency_ms"
+     ]
+    ],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.65,
+     "new_graph_f1_after": 0.65
+    }
+   },
+   {
+    "seed": 1042,
+    "stream": "control",
+    "status": "stable",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": false,
+     "change_point": null,
+     "detected_at": null,
+     "changed_nodes": [],
+     "n_windows": 19
+    },
+    "true_change_point": null,
+    "detection_delay": null,
+    "edges_added": [],
+    "edges_removed": [],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.7
+    }
+   },
+   {
+    "seed": 2042,
+    "stream": "shift",
+    "status": "relearned",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": true,
+     "change_point": 4320,
+     "detected_at": 5040,
+     "changed_nodes": [
+      "db_connections"
+     ],
+     "n_windows": 9
+    },
+    "true_change_point": 4320,
+    "detection_delay": 720,
+    "edges_added": [
+     [
+      "cpu_util",
+      "db_connections"
+     ],
+     [
+      "db_connections",
+      "error_rate"
+     ],
+     [
+      "error_rate",
+      "api_latency_ms"
+     ],
+     [
+      "error_rate",
+      "db_latency_ms"
+     ],
+     [
+      "traffic_rps",
+      "cache_hit_rate"
+     ]
+    ],
+    "edges_removed": [
+     [
+      "cache_hit_rate",
+      "db_latency_ms"
+     ],
+     [
+      "config_push",
+      "cache_hit_rate"
+     ],
+     [
+      "config_push",
+      "db_connections"
+     ],
+     [
+      "config_push",
+      "db_latency_ms"
+     ],
+     [
+      "memory_util",
+      "gc_pause_ms"
+     ],
+     [
+      "traffic_spike",
+      "api_latency_ms"
+     ],
+     [
+      "traffic_spike",
+      "cpu_util"
+     ],
+     [
+      "traffic_spike",
+      "error_rate"
+     ],
+     [
+      "traffic_spike",
+      "outage"
+     ]
+    ],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.65,
+     "new_graph_f1_after": 0.8333
+    }
+   },
+   {
+    "seed": 2042,
+    "stream": "control",
+    "status": "stable",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": false,
+     "change_point": null,
+     "detected_at": null,
+     "changed_nodes": [],
+     "n_windows": 19
+    },
+    "true_change_point": null,
+    "detection_delay": null,
+    "edges_added": [],
+    "edges_removed": [],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.7
+    }
+   },
+   {
+    "seed": 3042,
+    "stream": "shift",
+    "status": "relearned",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": true,
+     "change_point": 4320,
+     "detected_at": 5040,
+     "changed_nodes": [
+      "db_connections"
+     ],
+     "n_windows": 9
+    },
+    "true_change_point": 4320,
+    "detection_delay": 720,
+    "edges_added": [
+     [
+      "cpu_util",
+      "db_connections"
+     ]
+    ],
+    "edges_removed": [
+     [
+      "api_latency_ms",
+      "outage"
+     ],
+     [
+      "cache_hit_rate",
+      "db_latency_ms"
+     ],
+     [
+      "config_push",
+      "cache_hit_rate"
+     ],
+     [
+      "config_push",
+      "db_connections"
+     ],
+     [
+      "config_push",
+      "db_latency_ms"
+     ],
+     [
+      "memory_util",
+      "gc_pause_ms"
+     ],
+     [
+      "traffic_spike",
+      "api_latency_ms"
+     ],
+     [
+      "traffic_spike",
+      "cpu_util"
+     ],
+     [
+      "traffic_spike",
+      "db_latency_ms"
+     ]
+    ],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.65,
+     "new_graph_f1_after": 0.75
+    }
+   },
+   {
+    "seed": 3042,
+    "stream": "control",
+    "status": "stable",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": false,
+     "change_point": null,
+     "detected_at": null,
+     "changed_nodes": [],
+     "n_windows": 19
+    },
+    "true_change_point": null,
+    "detection_delay": null,
+    "edges_added": [],
+    "edges_removed": [],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.7
+    }
+   },
+   {
+    "seed": 4042,
+    "stream": "shift",
+    "status": "relearned",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": true,
+     "change_point": 4320,
+     "detected_at": 5040,
+     "changed_nodes": [
+      "db_connections"
+     ],
+     "n_windows": 9
+    },
+    "true_change_point": 4320,
+    "detection_delay": 720,
+    "edges_added": [
+     [
+      "cpu_util",
+      "db_connections"
+     ],
+     [
+      "db_latency_ms",
+      "traffic_rps"
+     ],
+     [
+      "traffic_rps",
+      "cache_hit_rate"
+     ]
+    ],
+    "edges_removed": [
+     [
+      "api_latency_ms",
+      "outage"
+     ],
+     [
+      "cache_hit_rate",
+      "db_latency_ms"
+     ],
+     [
+      "config_push",
+      "cache_hit_rate"
+     ],
+     [
+      "config_push",
+      "db_connections"
+     ],
+     [
+      "config_push",
+      "db_latency_ms"
+     ],
+     [
+      "memory_util",
+      "gc_pause_ms"
+     ],
+     [
+      "traffic_spike",
+      "api_latency_ms"
+     ],
+     [
+      "traffic_spike",
+      "cpu_util"
+     ],
+     [
+      "traffic_spike",
+      "db_latency_ms"
+     ],
+     [
+      "traffic_spike",
+      "error_rate"
+     ]
+    ],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.65,
+     "new_graph_f1_after": 0.7879
+    }
+   },
+   {
+    "seed": 4042,
+    "stream": "control",
+    "status": "stable",
+    "scan": {
+     "reference": [
+      0,
+      1440
+     ],
+     "drift": false,
+     "change_point": null,
+     "detected_at": null,
+     "changed_nodes": [],
+     "n_windows": 19
+    },
+    "true_change_point": null,
+    "detection_delay": null,
+    "edges_added": [],
+    "edges_removed": [],
+    "scores": {
+     "old_graph_f1_before": 0.7,
+     "old_graph_f1_after": 0.7
+    }
+   }
+  ]
+ }
+}

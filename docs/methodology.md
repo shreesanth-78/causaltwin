@@ -756,3 +756,246 @@ its early-incident SHAP ranking favours the cache in compound incidents.
 - The causal recommender relies on the learned model's risk estimates. Their calibration is
   imperfect (§3.6), but the comparisons it makes between candidates held up in every judged
   case here.
+
+## 5. Confidence layer and drift handling (Phase 5)
+
+Code: `backend/causaltwin/confidence/`, plus a regime-switch hook in the simulator and API
+routes. Everything is seeded from `settings.random_seed`.
+
+### 5.1 Bootstrap edge stability
+
+Window support (§2.3) says how often an edge appears across time. Bootstrap stability says how
+much it depends on the particular sample.
+
+- **Resamples:** `B` random *contiguous* subsamples (default `B = 20`), each 60 % of the
+  series long, with start points drawn from `default_rng(seed)`. Contiguous blocks keep the
+  autocorrelation and lag structure intact. A moving-block bootstrap would create seams where
+  lag-1 links between unrelated blocks look real.
+- **Discovery:** each subsample is discovered with the same PCMCI+ settings, on the whole
+  subsample without windowing.
+- **Per summary edge `X → Y`, reported:**
+  - `stability`: the share of resamples containing the adjacency;
+  - `direction_agreement`: the share of those in which it points `X → Y`;
+  - `lag_mode`: the most common lag;
+  - `confidence`: **high** (stability ≥ 0.8 and direction agreement ≥ 0.8), **medium**
+    (stability ≥ 0.5), or **low**.
+- **Annotation:** edges of the original graph that never appear in a resample get stability 0.
+- **Calibration check:** against the ground truth, report the precision of the discovered
+  edges in each confidence band. High-confidence edges should be right more often.
+
+### 5.2 Effect uncertainty intervals
+
+A `do()` prediction (§3.2) has two sources of uncertainty:
+
+1. **Aleatoric:** the Monte-Carlo spread over runs, i.e. the process noise.
+2. **Epistemic:** uncertainty in the fitted equations.
+
+**Ensemble.** `K` structural models (default 5) are fitted on the same graph, each on a random
+contiguous 80 % subsample of the training history (seeded).
+
+**Per member:** each member gives a paired effect
+`Δ_k = P̂_k(outage) − P̂_k(outage | do)`, computed with common random numbers.
+
+**Effect interval.** The full model's `Δ` is the point estimate. The interval combines the
+member spread and the Monte-Carlo standard error:
+
+```
+interval = Δ ± q · sqrt( var_k(Δ_k) + se_MC² )      q = 1.96 for 95 %
+```
+
+The interval is centred on the full model's estimate, so it always contains the reported
+effect. It is clipped to `[-1, 1]`. The same construction gives an interval for
+`P(outage | do)` itself, clipped to `[0, 1]`.
+
+**Graph uncertainty (option).** `ModelEnsemble.fit(..., graphs=...)` gives each member a
+different graph, for example the bootstrap graphs of §5.1. This makes structural uncertainty
+part of the interval. It is not the default; see §5.5 for why.
+
+**Reported:** the point estimate, the interval, the member effects, and whether the interval
+excludes zero (a "significant" effect).
+
+**Coverage** is evaluated on the 14 cases of §3.4: does the interval contain the true effect?
+
+### 5.3 Refutation diagnostics (DoWhy)
+
+Every directed edge `X →(τ) Y` of a graph can be treated as a causal claim and tested.
+
+**Data.** A cross-section of time steps `t`:
+
+- the treatment is `X[t−τ]`;
+- the outcome is `Y[t]`;
+- the common causes are the other discovered parents of `Y` and the parents of `X`, aligned
+  in time. The `Y[t−1]` lag is always included.
+
+**Estimate:** DoWhy `backdoor.linear_regression` on z-scored data, in standard-deviation units.
+
+**Refuters** (each with 20 simulations and a fixed seed):
+
+| Test | What it does | Pass if |
+|---|---|---|
+| `placebo_treatment` | replaces `X` with a random permutation | placebo effect ≈ 0: \|new\| ≤ 0.1·\|est\| + 0.02 |
+| `random_common_cause` | adds an independent random confounder | estimate stable: \|new − est\| ≤ 0.1·\|est\| + 0.02 |
+| `data_subset` | re-estimates on random 80 % subsets | estimate stable: \|new − est\| ≤ 0.2·\|est\| + 0.02 |
+
+DoWhy's own p-value is recorded next to each test. Pass/fail uses the explicit effect-size
+criteria above, because its p-values have different meanings for different refuters.
+
+**Edge verdict:**
+
+- **robust**: all tests pass;
+- **fragile**: at least one test fails;
+- **inconclusive**: the edge cannot be refuted cleanly. This covers:
+  - a treatment that is constant (an event that never fires in the data);
+  - fewer than 50 usable rows;
+  - an estimate with *no detectable effect*: not significant (DoWhy's significance test
+    gives p ≥ 0.05) or effectively zero (|est| < 0.02 sd). There is nothing to refute, and
+    the relative criteria would be meaningless;
+  - any estimation or refutation error.
+  
+  An inconclusive result records the reason rather than failing the run.
+
+These refutations check that an edge's *estimated association* is robust: it is not an
+artefact of the particular sample, and adding noise confounders does not change it. They
+cannot rule out unobserved confounding, and a linear estimator can understate threshold
+effects. A "fragile" or "inconclusive" verdict therefore lowers confidence in an edge without
+proving the edge is false.
+
+### 5.4 Regime changes, drift detection and re-learning
+
+**Injected regime change.** `simulate(..., regimes=[(T, params_B)])` switches the structural
+equations to `params_B` from step `T` on. The default shift used in the evaluation, called
+*"cache bypass + CPU-bound DB driver"*, changes the topology:
+
+- **removed:** `config_push → cache_hit_rate`, because the TTL config no longer matters
+  (`cache_config = 0`);
+- **added:** `cpu_util → db_connections`, because the new DB driver holds connections while
+  CPU-bound (`db_per_cpu = 0.4`, 0 by default, so the original ground truth is unchanged).
+
+`simulator.truth_edges(params)` returns the effective ground-truth edges for a parameter set.
+
+**Detector: mechanism residual drift.**
+
+- The fitted structural model is the reference. For each node it gives one-step residuals,
+  computed from observed parents.
+- **Reference:** the first 1440 steps of the monitored stream (a burn-in assumed stable).
+  Using fresh data rather than the training residuals avoids the optimism of in-sample
+  residuals.
+- **Windows:** the rest of the stream is scanned in windows of 720 steps with step 360. In
+  every window, each node's residuals are compared with the reference using:
+  - a two-sample Kolmogorov–Smirnov test;
+  - the robust shift `|median_w − median_ref| / (1.4826 · MAD_ref)`.
+- **Flag:** a node is flagged in a window if the KS p-value is below `0.01 / n_nodes`
+  (Bonferroni) **and** the robust shift is at least 1.0.
+  - Why the median: incidents move a node's residual *mean* by 0.6–1.5 sd for a window or
+    two, but they cover only a minority of a window's minutes, so they barely move the
+    median.
+  - A changed mechanism moves *every* minute. A first version that used the mean shift
+    (≥ 0.5 sd) raised false alarms on every control stream it was tried on.
+- **Drift:** drift is declared when a node is flagged in **2 consecutive windows**.
+- **Change point:** refined within the flagged span by the best single mean-change split of
+  the most-shifted node's residuals.
+- **Changed mechanisms:** the nodes flagged in the confirming windows are reported as the
+  changed mechanisms.
+- **Limit:** a change that only shows *during* rare events is not detected by this residual
+  test, because it alters only a few minutes. In the default shift, `config_push` no longer
+  affecting the cache is such a change.
+
+**Re-learning.** On drift, discovery and model fitting are rerun on the post-change data from
+the estimated change point. If there are fewer than 1440 steps, the re-learn waits until there
+are. The report gives:
+
+- the status: `stable`, `drift_detected` or `relearned`;
+- the change point and detection delay;
+- the changed nodes;
+- the edges added and removed relative to the reference graph;
+- the old and new graph F1 against the post-change ground truth.
+
+**Evaluation.**
+
+1. *Shift stream:* 3 days in regime A followed by 3 days in regime B, with random incidents,
+   switching at `T = 4320`. Detection delay, changed nodes and graph F1 are measured before and
+   after re-learning.
+2. *Control stream:* 6 days in regime A with no shift, which must raise **no** drift alarm.
+
+### 5.5 Results
+
+All numbers come from `make eval-confidence`, which writes
+`evaluation/confidence_report.json`: seed 42, the Phase 2 graph and the 7-day training
+history.
+
+**Bootstrap stability** (B = 20 subsamples, each 60 % of the 3-day benchmark). The 22 edges
+of the Phase 2 graph, by band, against the ground truth:
+
+| Band | Edges | Correct | Precision |
+|---|---|---|---|
+| high | 15 | 10 | 0.67 |
+| medium | 4 | 1 | 0.25 |
+| low | 3 | 3 | **1.00** |
+
+Stability measures *sampling* robustness, not correctness, and here the two diverge.
+
+- **Stable but wrong:** the false edges are systematic artefacts of the linear test, such as
+  `config_push → db_latency_ms` and `traffic_spike → db_latency_ms` / `→ api_latency_ms`.
+  They reappear in every resample.
+- **Unstable but right:** the three low-stability edges are all true threshold effects:
+  `memory_util → gc_pause_ms`, `api_latency_ms → error_rate` and `api_latency_ms → outage`.
+  They are only detectable in subsamples that contain a strong incident.
+
+Stability is therefore reported as one signal among several, not as a correctness score.
+
+**Refutation** (DoWhy, 20 simulations per test, every directed edge):
+
+| | Robust | Fragile | Inconclusive |
+|---|---|---|---|
+| True edges (14) | **14** | 0 | 0 |
+| False edges (8) | 6 | 0 | **2** |
+
+- **True edges:** no true edge was refuted.
+- **False edges caught (2):** `traffic_spike → cpu_util` and `config_push → db_connections`
+  come out *inconclusive*. With the discovered parents adjusted for, they have no
+  detectable effect left (p = 0.57 and 0.36). Both are fully mediated.
+- **False edges missed (6):** they survive because each carries a real, nonlinear, mediated
+  effect that linear adjustment cannot screen off.
+
+This matches the stated limit: refuters test robustness of an estimate, not the absence of
+confounding or mediation.
+
+**Effect intervals** (ensemble K = 5, 30 runs, 95 %, the 14 cases of §3.4):
+
+| | Coverage of the true effect | Direction correct | Significant | Mean width |
+|---|---|---|---|---|
+| Parameter ensemble (default) | **7 / 14** | 11 / 14 | 9 / 14 | 0.35 |
+| + bootstrap graphs (5 graphs) | 3 / 14 | 11 / 14 | — | 0.20 |
+
+- **Wrong-direction cases:** none of the three wrong-direction cases (`do(db_connections=60)`,
+  §3.6) is covered. Two of them are even "significant".
+- **Collapsed intervals:** where the learned graph has no path from the lever (e.g.
+  `do(cpu_util = 50)`), every member predicts exactly 0 and the interval collapses to [0, 0].
+- **Overall:** the intervals capture parameter uncertainty *given the graph*, not error in the
+  graph itself.
+- **Bootstrap graphs make it worse.** They share the same systematic errors, so they add
+  agreement rather than doubt: narrower intervals, lower coverage. The option is kept but
+  not used by default.
+- **What helps instead:** the honest remedy is the refutation and stability flags above,
+  together with drift monitoring.
+
+**Drift detection and re-learning** (4 shift streams + 4 control streams, 6 days each, 24
+random incidents, switch at minute 4320):
+
+| | Result |
+|---|---|
+| Shifts detected | **4 / 4** |
+| False alarms on control streams | **0 / 4** |
+| Change point estimate | exactly 4320 in 4 / 4 |
+| Detection delay | 720 min (two 720-min windows with step 360) |
+| Changed mechanism reported | `db_connections` in 4 / 4 (the node that gained a parent) |
+| Re-learned graph adds `cpu_util → db_connections` | 4 / 4 |
+| Re-learned graph drops `config_push → cache_hit_rate` | 4 / 4 |
+| Graph F1 against the post-shift truth | stale 0.65 → re-learned **0.755** (0.65 / 0.83 / 0.75 / 0.79) |
+
+Two limits:
+
+- The cache change only shows during config pushes, so the residual test never flags
+  `cache_hit_rate`. Re-learning still removes its stale edge, because discovery on the new
+  regime no longer finds it.
+- Detection takes 12 hours with these windows. Shorter windows react faster but are noisier.

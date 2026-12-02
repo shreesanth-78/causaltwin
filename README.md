@@ -31,7 +31,8 @@ make web        # terminal 2: http://localhost:5173
 ```
 
 Other targets: `make test`, `make lint`, and `make eval`. `make eval` runs the Intervention
-Court and writes `evaluation/court_report.json` (≈ 3 min; deterministic).
+Court and writes `evaluation/court_report.json` (≈ 3 min; deterministic). `make eval-confidence`
+writes `evaluation/confidence_report.json` (≈ 7 min).
 
 ## API
 
@@ -45,6 +46,8 @@ Interactive docs at http://127.0.0.1:8000/docs once `make api` is running. Main 
 | `POST /graph/fuse` | fuse several discoveries with per-edge stability |
 | `POST /model`, `GET /model/{id}` | fit the learned structural model on a discovered graph |
 | `POST /whatif` | `do()` simulation: outage probability with and without the intervention, optionally against ground truth |
+| `POST /discovery/{id}/bootstrap`, `POST /discovery/{id}/refute` | edge stability bands and DoWhy refutation verdicts |
+| `POST /drift` | drift monitor on a simulated stream (optional regime shift) with re-learning |
 | `POST /recommend` | smallest fix at decision time (causal optimizer), optionally next to the naive XGBoost + SHAP baseline; ground-truth verdicts only when `judge: true` |
 
 ## Configuration

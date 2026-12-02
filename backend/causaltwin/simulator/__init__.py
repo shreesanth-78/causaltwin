@@ -35,19 +35,26 @@ from causaltwin.simulator.interventions import (
 )
 from causaltwin.simulator.scm import (
     DEFAULT_PARAMS,
+    EDGE_COEFFICIENTS,
+    OPTIONAL_EDGES,
+    REGIME_SHIFTS,
     Intervention,
     SCMParams,
     SimulationResult,
     simulate,
+    truth_edges,
 )
 
 __all__ = [
     "CONFOUNDERS",
     "DEFAULT_PARAMS",
     "DEFAULT_STEPS",
+    "EDGE_COEFFICIENTS",
     "EDGES",
     "EVENT_VARIABLES",
+    "OPTIONAL_EDGES",
     "OUTCOME",
+    "REGIME_SHIFTS",
     "SCENARIOS",
     "SELF_LAGS",
     "VARIABLES",
@@ -71,4 +78,5 @@ __all__ = [
     "parents",
     "random_scenario",
     "simulate",
+    "truth_edges",
 ]
