@@ -5,7 +5,7 @@
 | 0 | Repo, tooling, backend/frontend scaffold, CI | ✅ Complete (2026-12-02) |
 | 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | ✅ Complete (2026-12-02) |
 | 2 | Ingest + causal discovery (PCMCI+ / PC / Granger), graph evaluation | ✅ Complete (2026-12-02) — graph F1 0.70 |
-| 3 | Graph fusion, stability and discovery API | Not started |
+| 3 | Learned structural model, `do()` what-if, graph fusion/stability, API | In progress |
 | 4 | Structural causal model fitting and what-if interventions | Not started |
 | 5 | Minimal-fix recommendation + confidence scoring | Not started |
 | 6 | Correlation / ML baselines and explanation layer | Not started |
@@ -49,6 +49,25 @@
       recall 0.78, SHD 12; mean over seeds 42/7/2026: 0.657 (PC 0.487, lagged regression 0.518).
       Confounder: no spurious sibling edges, no reversals, child recall 0.50.
 - [x] CI green on PR, merged, tagged `phase-2-complete`
+
+## Phase 3 checklist
+
+- [x] `model/` — per-node structural equations on discovered parents (`gbm_linear` default,
+      `gbm`, `linear`), self-lag refinement, residual noise, outcome classifier
+- [x] Forward `do()` rollout with lag propagation, shared noise for paired comparisons,
+      Monte-Carlo `P(outage)`
+- [x] `discovery/fusion.py` — graph fusion with per-edge stability
+- [x] `api/` — scenarios, ground-truth graph, discovery + stability, fusion, model fit,
+      `do()` what-if with optional ground-truth comparison
+- [x] Ground-truth comparison, 14 cases (methodology §3.6). **Learned model (Phase 2 graph,
+      7-day history): direction accuracy 0.79 (11/14), MAE effect 0.334, MAE
+      P(outage | do) 0.317, latency MAE 30 ms.** Oracle (true parents): direction 0.86, MAE
+      effect 0.133, MAE P(outage | do) 0.070. All three wrong directions are
+      `do(db_connections=60)`, traced to missing `db_connections → error_rate` in the
+      discovered graph.
+- [x] Graph fusion over seeds 42/7/2026 (unanimous edges): directed F1 0.733,
+      precision 0.92, SHD 8 (single graphs: 0.63–0.70)
+- [ ] CI green on PR, merged, tagged `phase-3-complete`
 
 ## Notes
 

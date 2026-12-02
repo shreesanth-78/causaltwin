@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from causaltwin import __version__
+from causaltwin.api.routes import router
 from causaltwin.config import get_settings
 
 settings = get_settings()
@@ -27,3 +28,6 @@ def health() -> dict[str, str]:
         "version": __version__,
         "narration_mode": settings.narration_mode,
     }
+
+
+app.include_router(router)
