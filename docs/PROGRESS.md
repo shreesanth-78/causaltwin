@@ -2,7 +2,7 @@
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Repo, tooling, backend/frontend scaffold, CI | In progress |
+| 0 | Repo, tooling, backend/frontend scaffold, CI | ✅ Complete (2026-12-02) |
 | 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | Not started |
 | 2 | Data ingest: time-series + event logs, alignment, feature windows | Not started |
 | 3 | Causal discovery (PCMCI / PC / Granger) and graph fusion | Not started |
@@ -21,7 +21,7 @@
 - [x] React + TypeScript + Vite + Tailwind frontend showing API health
 - [x] Makefile (`setup`, `dev`, `api`, `web`, `test`, `lint`, `eval`)
 - [x] GitHub Actions CI (ruff, pytest, oxlint, vite build)
-- [ ] CI green on PR, merged, tagged `phase-0-complete`
+- [x] CI green on PR, merged, tagged `phase-0-complete`
 
 ## Notes
 
