@@ -6,7 +6,7 @@
 | 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | ✅ Complete (2026-12-02) |
 | 2 | Ingest + causal discovery (PCMCI+ / PC / Granger), graph evaluation | ✅ Complete (2026-12-02) — graph F1 0.70 |
 | 3 | Learned structural model, `do()` what-if, graph fusion/stability, API | ✅ Complete (2026-12-02) — what-if direction accuracy 0.79 |
-| 4 | Recommendation engine + Correlation Trap (Intervention Court) | In progress |
+| 4 | Recommendation engine + Correlation Trap (Intervention Court) | ✅ Complete (2026-12-02) — prevented 100 % vs naive 44 % |
 | 5 | Confidence scoring and uncertainty | Not started |
 | 6 | Explanation / narration layer | Not started |
 | 7 | Evaluation harness (graph recovery, RCA accuracy, fix quality) | Not started |
@@ -83,7 +83,7 @@
       prevented 100 % with 0 % traps (mean true risk reduction 0.505); naive XGBoost + SHAP
       prevented 44 % with 56 % traps (0.268).** Naive scales CPU in every config push and
       warms an already-healthy cache in every bad deploy.
-- [ ] CI green on PR, merged, tagged `phase-4-complete`
+- [x] CI green on PR, merged, tagged `phase-4-complete`
 
 ## Notes
 
