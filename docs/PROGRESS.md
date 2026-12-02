@@ -4,7 +4,7 @@
 |---|---|---|
 | 0 | Repo, tooling, backend/frontend scaffold, CI | ✅ Complete (2026-12-02) |
 | 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | ✅ Complete (2026-12-02) |
-| 2 | Ingest + causal discovery (PCMCI+ / PC / Granger), graph evaluation | In progress |
+| 2 | Ingest + causal discovery (PCMCI+ / PC / Granger), graph evaluation | ✅ Complete (2026-12-02) — graph F1 0.70 |
 | 3 | Graph fusion, stability and discovery API | Not started |
 | 4 | Structural causal model fitting and what-if interventions | Not started |
 | 5 | Minimal-fix recommendation + confidence scoring | Not started |
@@ -48,7 +48,7 @@
 - [x] **Measured graph F1 (directed, summary graph, seed 42): 0.70** — precision 0.64,
       recall 0.78, SHD 12; mean over seeds 42/7/2026: 0.657 (PC 0.487, lagged regression 0.518).
       Confounder: no spurious sibling edges, no reversals, child recall 0.50.
-- [ ] CI green on PR, merged, tagged `phase-2-complete`
+- [x] CI green on PR, merged, tagged `phase-2-complete`
 
 ## Notes
 
