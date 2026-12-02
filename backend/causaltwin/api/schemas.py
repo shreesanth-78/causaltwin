@@ -155,3 +155,27 @@ class WhatIfOut(BaseModel):
     learned: ProbabilityOut
     truth: ProbabilityOut | None = None
     trajectories: dict[str, dict[str, list[float]]]
+
+
+class RecommendRequest(BaseModel):
+    model_id: str
+    scenario: str
+    seed: int | None = None
+    target: float = Field(0.05, gt=0, lt=1)
+    n_runs: int = Field(20, ge=1, le=200)
+    incident_seed: int | None = Field(
+        None, description="Jitter the scenario into a seeded incident (Intervention Court)"
+    )
+    compare_naive: bool = True
+    judge: bool = False
+    judge_runs: int = Field(30, ge=1, le=500)
+
+
+class RecommendOut(BaseModel):
+    model_id: str
+    scenario: str
+    incident: str
+    window: tuple[int, int]
+    causal: dict[str, Any]
+    naive: dict[str, Any] | None = None
+    verdicts: list[dict[str, Any]] | None = None

@@ -18,7 +18,7 @@ help:
 	@echo "dev    - print how to run api + web together"
 	@echo "test   - run backend tests"
 	@echo "lint   - run ruff (backend) and oxlint (frontend)"
-	@echo "eval   - run evaluation suite (Phase 7)"
+	@echo "eval   - run the Intervention Court (N=10 seeded incidents per scenario)"
 
 setup:
 	$(BOOTSTRAP_PY) -m venv casualtwin
@@ -45,4 +45,4 @@ lint:
 	cd frontend && npm run lint
 
 eval:
-	@echo "Evaluation harness lands in Phase 7 (see docs/PROGRESS.md)."
+	cd backend && "$(PY)" -m causaltwin.recommend --seeds 10 --out ../evaluation/court_report.json

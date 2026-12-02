@@ -568,3 +568,168 @@ Per-case results of the default learned model (truth and learned, observed → u
   the test scenarios exceed anything seen in training, and direction accuracy falls to 0.36.
   Its low MAE on P(outage | do), 0.104, is misleading: it predicts almost no outages in any
   case, which is close to the truth for the many interventions that do work.
+
+## 4. Recommendation engine and the Correlation Trap (Phase 4)
+
+Code: `backend/causaltwin/recommend/` (levers, optimizer, Intervention Court) and
+`backend/causaltwin/baseline/` (XGBoost + SHAP).
+
+### 4.1 Levers, feasibility and cost
+
+Only *actionable* variables can be intervened on. Symptoms (`db_latency_ms`,
+`api_latency_ms`, `error_rate`, `outage`) cannot be set directly. Each lever has a feasible
+range and a base cost that reflects how disruptive the action is.
+
+| Lever | Operational action | Feasible `do()` values | Base cost |
+|---|---|---|---|
+| `deploy` | roll back the release | 0 | 1.0 |
+| `config_push` | revert the config | 0 | 1.0 |
+| `traffic_spike` | shed or rate-limit the burst | 0 | 3.0 |
+| `traffic_rps` | cap incoming traffic | 200 – 600 req/s | 3.0 |
+| `cpu_util` | scale out the API tier | 30 – 70 % | 1.5 |
+| `memory_util` | restart pods / raise heap | 45 – 70 % | 1.5 |
+| `gc_pause_ms` | tune the GC | 5 – 40 ms | 2.0 |
+| `cache_hit_rate` | warm the cache / raise TTL | 0.85 – 0.95 | 1.5 |
+| `db_connections` | grow the DB pool | 30 – 80 % | 1.5 |
+
+The **magnitude** of `do(X = x)` is how far it moves `X` from where the incident put it:
+`|x − x̄| / (hi − lo)`, where `x̄` is the mean of `X` in the context over the intervention
+window. For an event lever it is the share of the event's magnitude that is removed.
+
+**Cost** = `base_cost × (1 + magnitude)`. Interventions are applied over the incident window
+(from detection to the end of the incident), which models acting as soon as the incident is
+seen.
+
+### 4.2 Minimal-intervention optimizer (causal recommender)
+
+```
+minimise   cost(do)
+subject to R̂(do) ≤ target            (default target = 0.05)
+over       single-lever interventions on a feasibility grid, refined by bisection
+```
+
+- `R̂(do)` is the learned model's `P(outage)` over the incident window (§3.2), estimated with
+  `n_runs` Monte-Carlo runs.
+- **Grid:** event levers have one candidate, `do(E = 0)`. Continuous levers have 6 evenly
+  spaced feasible values.
+- **Batching:** every candidate is simulated in one batched rollout. Candidates and runs
+  share a single array axis, and all candidates use the same residual draws, so they are
+  compared with common random numbers.
+- **Refinement:** for each continuous lever that meets the target, the gentlest feasible
+  setting is found by bisecting between the last failing and the first passing grid value,
+  in 3 rounds.
+- **Fallback:** if no single lever meets the target, the two most risk-reducing levers are
+  tried together. If that still fails, the recommendation is the lowest-risk candidate,
+  flagged `meets_target = false`.
+
+The output gives: the lever, the recommended setting, the action, magnitude and cost,
+predicted risk before and after, whether the target is met, and the ranked alternatives
+(every evaluated candidate with its predicted risk and cost).
+
+### 4.3 Naive predictive baseline (XGBoost + SHAP)
+
+This is what a correlation-based AIOps tool would do.
+
+1. **Fit:** an `XGBClassifier` (deterministic, seeded) predicts `outage[t]` from every other
+   variable at `t`, on the same 7-day training history as the causal model.
+2. **Explain:** `shap.TreeExplainer` over the incident window of the current incident. Features
+   are ranked by mean |SHAP|.
+3. **Act:** take the highest-ranked *actionable* feature, using the same lever catalog as the
+   causal recommender. Symptoms are skipped because they cannot be set directly. Set that
+   feature to its healthy level, i.e. its median over non-outage training minutes, clipped to
+   the lever's feasible range. For an event lever, healthy means 0.
+
+The baseline never simulates an intervention. It assumes that moving the most predictive
+feature back to normal removes the outage. This is the **Correlation Trap**: features that
+are predictive only because they share a cause with the outage look like levers but aren't.
+`cpu_util` is the obvious example, since it is driven by the same traffic that saturates the
+DB pool.
+
+### 4.4 Intervention Court: N-seed evaluation in the true simulator
+
+Each recommendation is judged by what it actually does in the ground-truth simulator.
+
+**Incidents.** For each of `bad_deploy`, `config_push`, `traffic_spike` and `compound`, and
+each seed `s = settings.random_seed + i` (`i < N`), `make_incident(scenario, s)` jitters
+the template:
+
+- every event's magnitude is scaled by `U(0.8, 1.0)`;
+- every event is shifted by up to ±60 minutes (all events in a scenario move together);
+- the simulator noise uses seed `s`.
+
+The default is `N = 10`, so 40 incidents.
+
+**Procedure for each incident:**
+
+1. The observational run 0 of the incident is the context that both recommenders see. Each
+   recommender then proposes an intervention over the incident window.
+2. **Judge:** the true simulator is run with `n_runs = 30` and the same seed, without any
+   action and with each proposed intervention. The true `P(outage)` is measured over the
+   incident window.
+
+**Verdicts:**
+
+| Verdict | Condition on the true outcome |
+|---|---|
+| **prevented** | true `P(outage \| do) ≤ target` (0.05) |
+| **mitigated** | true risk reduced by ≥ 50 % but still above target |
+| **trap** | true risk reduced by < 0.02 (no effect) or increased |
+| ineffective | everything else |
+| no_incident | the incident never breached the target without action (true `P(outage)` ≤ 0.05); excluded from all rates and reported separately |
+
+**Reported per method:** prevention rate, mean true risk reduction (absolute and relative),
+trap rate, mean cost, and the share of recommendations aimed at the true root-cause lever.
+All of these are also broken down per scenario.
+
+### 4.5 Results
+
+The run: `N = 10` seeds (42–51) × 4 scenarios = 40 incidents. The learned model uses the
+Phase 2 graph and the 7-day history (§3.6). Judging uses 30 true-simulator runs per arm.
+Four mild bad deploys never breached the target, so they are `no_incident`, leaving
+**36 incidents** for the rates. Full numbers are in `docs/evaluation.md` and
+`evaluation/court_report.json` (`make eval` regenerates it).
+
+| | Causal optimizer | Naive XGBoost + SHAP |
+|---|---|---|
+| **Prevented** (true risk ≤ 0.05) | **36 / 36 (100 %)** | 16 / 36 (44 %) |
+| **Trap** (no effect or worse) | **0 %** | 56 % |
+| Mean true risk reduction | **0.505** (100 % relative) | 0.268 (44 %) |
+| Acts on a true root cause | 61 % | 0 % |
+| Mean cost | 2.46 | 2.04 |
+
+**How the trap shows up.**
+
+- **Rankings are the same whatever the cause.** For every incident the top SHAP feature is
+  `error_rate`, a symptom the baseline has to skip. The next actionable features are
+  `cache_hit_rate` and `cpu_util`.
+- **In a bad deploy,** the baseline warms a cache that is already healthy, a no-op in 6/6.
+  The real mechanism, memory → GC → latency, never ranks high enough to be chosen.
+- **In a config push,** it scales CPU (10/10 traps). CPU is predictive of outages in general
+  because traffic drives both, but it is not on this incident's causal path.
+- **It only succeeds** where the correlated lever happens to be causal: warming the cache is
+  a real fix during a traffic spike (10/10) and in about half of the compound incidents (6/10).
+
+**What the causal optimizer chooses.**
+
+- **Bad deploy and config push:** it rolls back the release or reverts the config every time
+  (cost ≈ 1.6–1.7).
+- **Traffic spike:** it warms the cache when the learned model predicts that alone meets the
+  target (4/10). Otherwise it sheds the burst (6/10), which is costlier (base cost 3). That is
+  why its mean cost here, 3.95, is above the naive baseline's 1.97, even though both prevent
+  the outage. The model underestimates how much the cache alone helps.
+- **Compound incident:** it grows the DB pool (10/10, true risk → 0). This is the cheapest
+  sufficient fix, not a root cause, which is why "acts on a root cause" is 61 % rather than
+  100 %.
+
+  The pool *setting* matters here. Phase 3 showed the learned model gets
+  `do(db_connections = 60)` wrong. Here the optimizer picks lower utilisations (≈ 30–45 %),
+  where model and truth agree.
+
+**Caveats.**
+
+- The baseline is deliberately the common "predict, explain, act on the top actionable
+  feature" pattern. A human reading its SHAP ranking with domain knowledge could do better.
+- All incidents are variants of four templates from one simulator.
+- The causal recommender relies on the learned model's risk estimates. Their calibration is
+  imperfect (§3.6), but the comparisons it makes between candidates held up in every judged
+  case here.

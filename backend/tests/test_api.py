@@ -137,3 +137,35 @@ def test_whatif_validation(model):
         "interventions": [{"variable": "deploy", "value": 0}],
     }
     assert client.post("/api/whatif", json=missing_model).status_code == 404
+
+
+def test_recommend_with_naive_and_judge(model):
+    req = {
+        "model_id": model["id"],
+        "scenario": "config_push",
+        "incident_seed": 42,
+        "n_runs": 4,
+        "judge": True,
+        "judge_runs": 4,
+    }
+    resp = client.post("/api/recommend", json=req)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["incident"] == "config_push-42"
+    causal = body["causal"]
+    assert causal["method"] == "causal" and causal["recommendation"] is not None
+    assert {"risk_before", "risk_after", "meets_target", "alternatives"} <= set(causal)
+    assert body["naive"]["details"]["shap_ranking"]
+    assert {v["method"] for v in body["verdicts"]} == {"causal", "naive"}
+    assert all(
+        v["verdict"] in {"prevented", "mitigated", "ineffective", "trap"} for v in body["verdicts"]
+    )
+    assert client.post("/api/recommend", json=req).json() == body  # deterministic
+
+
+def test_recommend_validation(model):
+    base = {"model_id": model["id"], "compare_naive": False}
+    assert client.post("/api/recommend", json=base | {"scenario": "nope"}).status_code == 422
+    assert client.post("/api/recommend", json=base | {"scenario": "baseline"}).status_code == 422
+    missing = {"model_id": "model_x", "scenario": "config_push"}
+    assert client.post("/api/recommend", json=missing).status_code == 404

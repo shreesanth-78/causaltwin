@@ -12,9 +12,9 @@ _Stub — filled in as phases land._
     baselines, evaluation against ground truth (`methodology.md` §2.3–2.6)
   - `model` — learned structural model: per-node equations on discovered parents, forward
     `do()` rollouts, comparison with the simulator (`methodology.md` §3)
-  - `recommend` — smallest-fix search
+  - `recommend` — levers, minimal-intervention optimizer, Intervention Court (`methodology.md` §4)
   - `confidence` — uncertainty / confidence scoring
-  - `baseline` — correlation and ML baselines for comparison
+  - `baseline` — naive XGBoost + SHAP recommender (the Correlation Trap)
   - `explain` — narration of findings (`NARRATION_MODE=mock|llm`)
   - `api` — FastAPI HTTP layer: routes, Pydantic schemas, in-memory store (`methodology.md` §3.5)
 - `frontend/` — React + Vite UI (causal graph view, what-if panel, charts)

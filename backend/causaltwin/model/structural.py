@@ -226,12 +226,30 @@ class StructuralModel:
         seed: int | None = None,
     ) -> RolloutResult:
         """Simulate forward from ``start`` to ``end`` (positional steps of ``context``)."""
+        return self.rollout_many(context, [interventions], start, end, n_runs, seed)[0]
+
+    def rollout_many(
+        self,
+        context: CausalFrame | pd.DataFrame,
+        candidates: Sequence[InterventionSpec],
+        start: int | None = None,
+        end: int | None = None,
+        n_runs: int = 50,
+        seed: int | None = None,
+    ) -> list[RolloutResult]:
+        """Roll out several intervention sets in one batch.
+
+        Candidates and runs share one array axis; every candidate reuses the same residual
+        draws as a single :meth:`rollout` with ``seed`` (common random numbers).
+        """
         ctx = context.data if isinstance(context, CausalFrame) else context
         missing = [v for v in self.variables if v not in ctx.columns]
         if missing:
             raise ValueError(f"Context is missing columns: {missing}")
-        ivs = as_interventions(interventions)
-        unknown = [iv.variable for iv in ivs if iv.variable not in self.variables]
+        specs = [as_interventions(c) for c in candidates]
+        if not specs:
+            return []
+        unknown = sorted({iv.variable for ivs in specs for iv in ivs} - set(self.variables))
         if unknown:
             raise KeyError(f"Unknown variable(s): {unknown}")
         if n_runs < 1:
@@ -245,44 +263,57 @@ class StructuralModel:
             raise ValueError("Empty rollout window")
         seed = self.seed if seed is None else seed
 
+        n_specs = len(specs)
+        lanes = n_specs * n_runs
         col = {v: i for i, v in enumerate(self.variables)}
-        vals = np.repeat(base[None, :, :], n_runs, axis=0)
-        # Residual draws are fixed up front (independent of interventions), so an
-        # observational and an intervened rollout with the same seed share their noise.
+        vals = np.repeat(base[None, :, :], lanes, axis=0)
+        # Residual draws are fixed up front (independent of interventions), so rollouts
+        # with the same seed share their noise whatever is intervened on.
         rng = np.random.default_rng(seed)
         noise_idx = {
-            name: rng.integers(0, len(node.residuals), size=(end - start, n_runs))
+            name: np.tile(rng.integers(0, len(node.residuals), size=(end - start, n_runs)), n_specs)
             for name, node in sorted(self.nodes.items())
             if not node.is_outcome
         }
-        by_var: dict[str, list[Intervention]] = {}
-        for iv in ivs:
-            by_var.setdefault(iv.variable, []).append(iv)
+        # variable -> [(lane slice, interventions on that variable)]
+        by_var: dict[str, list[tuple[slice, list[Intervention]]]] = {}
+        for k, ivs in enumerate(specs):
+            lane = slice(k * n_runs, (k + 1) * n_runs)
+            per: dict[str, list[Intervention]] = {}
+            for iv in ivs:
+                per.setdefault(iv.variable, []).append(iv)
+            for name, items in per.items():
+                by_var.setdefault(name, []).append((lane, items))
 
-        # Interventions that start before the rollout still shape the lag history.
-        for name, items in by_var.items():
-            for t in range(start):
+        def apply(name: str, t: int) -> None:
+            for lane, items in by_var.get(name, ()):
                 active = [iv for iv in items if iv.active(t)]
                 if active:
-                    vals[:, t, col[name]] = active[-1].value
+                    vals[lane, t, col[name]] = active[-1].value
+
+        # Interventions that start before the rollout still shape the lag history.
+        for name in by_var:
+            for t in range(start):
+                apply(name, t)
 
         for t in range(start, end):
             for name in self.order:
-                j = col[name]
-                active = [iv for iv in by_var.get(name, ()) if iv.active(t)]
-                if active:
-                    vals[:, t, j] = active[-1].value
-                    continue
                 node = self.nodes.get(name)
-                if node is None:
-                    continue  # exogenous: keep the context value
-                feats = np.column_stack([vals[:, t - lag, col[p]] for p, lag in node.parents])
-                pred = node.predict(feats)
-                if not node.is_outcome:
-                    noise = node.residuals[noise_idx[name][t - start]]
-                    pred = np.clip(pred + noise, node.lower, node.upper)
-                vals[:, t, j] = pred
-        return RolloutResult(self.variables, start, end, vals, self.outcome, ivs)
+                if node is not None:
+                    feats = np.column_stack([vals[:, t - lag, col[p]] for p, lag in node.parents])
+                    pred = node.predict(feats)
+                    if not node.is_outcome:
+                        noise = node.residuals[noise_idx[name][t - start]]
+                        pred = np.clip(pred + noise, node.lower, node.upper)
+                    vals[:, t, col[name]] = pred
+                apply(name, t)  # forced values win (exogenous nodes keep the context)
+
+        return [
+            RolloutResult(
+                self.variables, start, end, vals[k * n_runs : (k + 1) * n_runs], self.outcome, ivs
+            )
+            for k, ivs in enumerate(specs)
+        ]
 
     def do(
         self,
