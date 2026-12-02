@@ -4,8 +4,8 @@
 |---|---|---|
 | 0 | Repo, tooling, backend/frontend scaffold, CI | ✅ Complete (2026-12-02) |
 | 1 | System simulator + synthetic fault scenarios (ground-truth causal graphs) | ✅ Complete (2026-12-02) |
-| 2 | Data ingest: time-series + event logs, alignment, feature windows | Not started |
-| 3 | Causal discovery (PCMCI / PC / Granger) and graph fusion | Not started |
+| 2 | Ingest + causal discovery (PCMCI+ / PC / Granger), graph evaluation | In progress |
+| 3 | Graph fusion, stability and discovery API | Not started |
 | 4 | Structural causal model fitting and what-if interventions | Not started |
 | 5 | Minimal-fix recommendation + confidence scoring | Not started |
 | 6 | Correlation / ML baselines and explanation layer | Not started |
@@ -34,6 +34,21 @@
 - [x] Tests: determinism, structure, doc/code edge sync, do() severing + forward propagation,
       outage-probability changes under interventions
 - [x] CI green on PR, merged, tagged `phase-1-complete`
+
+## Phase 2 checklist
+
+- [x] `ingest/` — `CausalFrame` (metrics / events / outcome roles), simulator, table and CSV
+      adapters, resampling + gap handling, sliding windows, discovery preprocessing
+- [x] `discovery/` — windowed PCMCI+ with event/outcome background knowledge, event-ancestry
+      and lag-asymmetry orientation, optional event-regime segments
+- [x] Baselines: lag-embedded PC (causal-learn) and lagged-regression F-tests
+- [x] Evaluation: skeleton / directed / lag-resolved P-R-F1, orientation accuracy, SHD,
+      `traffic_rps` confounder report
+- [x] Methodology §2 (design, settings, metric definitions, measured results)
+- [x] **Measured graph F1 (directed, summary graph, seed 42): 0.70** — precision 0.64,
+      recall 0.78, SHD 12; mean over seeds 42/7/2026: 0.657 (PC 0.487, lagged regression 0.518).
+      Confounder: no spurious sibling edges, no reversals, child recall 0.50.
+- [ ] CI green on PR, merged, tagged `phase-2-complete`
 
 ## Notes
 
