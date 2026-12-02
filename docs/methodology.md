@@ -198,3 +198,164 @@ Two properties matter for evaluation. Scaling out CPU looks plausible for every 
 incident, because CPU correlates with latency through the `traffic_rps` confounder, but it
 barely helps. And scaling the DB pool, which resolves the DB-bound incidents, slightly
 *increases* outages in the bad-deploy case.
+
+## 2. Causal discovery (Phase 2)
+
+Goal: recover the ground-truth DAG of §1.3 from observational time series plus the event log,
+without access to the equations. Code: `backend/causaltwin/ingest/` and
+`backend/causaltwin/discovery/`.
+
+### 2.1 Ingest frame
+
+All sources are normalised into one **`CausalFrame`**: a wide, regularly sampled table.
+
+| Part | Content |
+|---|---|
+| index | integer step (`minute`) or a `DatetimeIndex` at a fixed `freq` (default `1min`) |
+| metric columns | continuous metrics, float |
+| event columns | one column per event kind (`deploy`, `config_push`, `traffic_spike`); value = active magnitude in [0, 1], 0 when idle |
+| outcome column | `outage` in {0, 1} (optional) |
+| `event_log` | the original event records (`kind`, `start`, `end`, `magnitude`, `label`) |
+| roles | which column is a metric / event / outcome; used for background knowledge |
+
+Adapters:
+
+- `from_simulation(result, run)` — a simulator run (columns already aligned).
+- `from_tables(metrics, events, freq)` — any tabular source: metrics either wide
+  (`timestamp`, one column per metric) or long (`timestamp`, `metric`, `value`); events as a
+  log with `kind`, `start`, `end` (timestamps or steps), optional `magnitude`.
+  `read_csv(metrics_path, events_path)` wraps it.
+
+Alignment rules for tabular input: metrics are resampled to `freq` with the mean; gaps of up
+to `max_gap` steps (default 5) are linearly interpolated and longer gaps are dropped. An event
+column takes the largest magnitude of any event of that kind overlapping the bin. Event kinds
+with no records still get an all-zero column, so the schema is stable. The outcome is
+resampled with `max`.
+
+`CausalFrame.for_discovery()` returns the matrix handed to discovery. Heavy-tailed,
+non-negative metrics (skewness > 2, in practice the latencies) are `log1p`-transformed, which
+makes their power-law relations closer to linear. Metrics are then z-scored within the window,
+and events and the outcome stay on their native scale. Constant columns are dropped and
+reported, so an event that never fires in a window is dropped there.
+
+### 2.2 Discovery data
+
+The benchmark series is `random_scenario(seed, n_steps=4320, n_events=12)`: three simulated
+days with twelve random incidents of random magnitude, one run, `seed = settings.random_seed`.
+Every incident type therefore appears several times at different traffic levels.
+
+### 2.3 Primary method: windowed PCMCI+
+
+- **Algorithm:** PCMCI+ (`tigramite`), which finds both lagged and contemporaneous links. The
+  conditional-independence test is `ParCorr` (linear partial correlation).
+- **Lags:** `tau_min = 0`, `tau_max = 1`. This is the true maximum lag; `tau_max = 2` only
+  adds tests and costs about 0.04 F1 (§2.6).
+- **Significance:** `pc_alpha = 0.05`.
+- **Sliding windows:** 1440 steps (one diurnal cycle) with step 720 (50 % overlap), giving 5
+  windows over the benchmark. Each window is discovered independently. A lagged link
+  `(i, j, τ)` is kept if it is found in at least `min_support = 0.5` of the windows where both
+  `i` and `j` vary. Its orientation is the majority vote among those windows. Frequencies are
+  returned as edge-stability scores.
+- **Event regimes (optional, off by default):** each event window, padded by 60 steps
+  before and 120 after (overlaps merged), is discovered as an extra group of windows. A link
+  is kept if it reaches `min_support` in either group. This recovers threshold effects that
+  only exist during incidents, such as `memory_util → gc_pause_ms`, but it adds more false
+  positives than it fixes (§2.6).
+
+**Events as quasi-interventions.** Deploys, config pushes and traffic spikes are set by
+operators or the outside world, not by the metrics, so they act like interventions. They are
+used in three ways:
+
+1. **Background knowledge.** Event columns are exogenous: no link may point into an event, at
+   any lag. The `outage` flag is a computed outcome, so it is a sink with no outgoing links.
+   No link points backwards in time. These are passed to PCMCI+ as `link_assumptions`, so its
+   orientation rules propagate them. For example, `deploy → cpu_util — api_latency_ms`, with
+   `deploy` not adjacent to `api_latency_ms`, orients `cpu_util → api_latency_ms`.
+2. **Regime orientation.** A contemporaneous link that PCMCI+ leaves unoriented (`o-o`) or
+   conflicting (`x-x`) is oriented `X → Y` when some event is an ancestor of `X` but not of
+   `Y` in the discovered graph. Shifting a cause moves its effect, but not the other way
+   round.
+3. **Lag asymmetry.** If neither rule applies, the link is oriented towards the variable
+   that is better predicted by the other's past: compare `|ρ(X[t-1], Y[t] | Y[t-1])|` with
+   `|ρ(Y[t-1], X[t] | X[t-1])|`.
+
+### 2.4 Baselines
+
+Both baselines use the same windows, preprocessing, `alpha` and `tau_max` as PCMCI+.
+
+- **PC** (`causal-learn`): Fisher-z test on a lag-embedded matrix `[V[t-τ] … V[t]]` with
+  `τ ≤ tau_max`. Background knowledge puts each lag in its own temporal tier, so no edge points
+  from the present into the past, and forbids edges into events and out of the outcome.
+  Because the matrix is embedded, PC also recovers lags.
+- **Lagged regression (Granger):** for each target `Y`, ordinary least squares of `Y[t]` on
+  the lags 1…`tau_max` of every variable. Each candidate `X` is tested with an F-test of
+  excluding all of its lags, with a Bonferroni correction over candidates. It finds only
+  lagged links, so contemporaneous effects show up only through persistence.
+
+### 2.5 Evaluation against ground truth
+
+The discovered graph is compared with §1.3 at two levels. Self-lags are excluded from both.
+
+**Summary graph** (lags collapsed; `X → Y` if any `X[t-τ] → Y[t]`):
+
+- *Skeleton* precision / recall / F1 over undirected adjacencies.
+- *Directed* precision / recall / F1. A predicted `X → Y` is a true positive only if the
+  truth has `X → Y`. Unoriented predicted edges count as predicted in neither direction,
+  which lowers recall. **The headline "graph F1" is the directed summary F1.**
+- *Orientation accuracy*: the share of correctly found adjacencies whose direction is right.
+- *SHD* (structural Hamming distance): missing edges + extra edges + wrongly oriented or
+  unoriented edges, each counted once.
+
+**Lag-resolved:** precision / recall / F1 over `(parent, child, lag)` triples, lags 0…`tau_max`.
+
+**Confounder check** (`traffic_rps`):
+
+- *child recall*: the share of the true children of `traffic_rps` (`cpu_util`,
+  `cache_hit_rate`, `db_connections`, `api_latency_ms`) recovered with the correct direction.
+- *spurious sibling edges*: predicted edges between pairs of those children that the truth
+  does not contain, i.e. associations that only exist through the confounder. The truth
+  contains `cpu_util → api_latency_ms` and `cache_hit_rate → db_connections`; the other
+  sibling pairs should come out empty.
+- *no reversal*: no predicted edge points into `traffic_rps` from a metric.
+
+### 2.6 Results
+
+Benchmark (§2.2) using the defaults of §2.3: `ParCorr`, `tau_max = 1`, `alpha = 0.05`,
+log-skewed preprocessing, 1440/720 windows, `min_support = 0.5`, no event regimes.
+Reproduce with `causaltwin.discovery.run_benchmark(seed=...)`.
+
+**Headline (seed 42 = `settings.random_seed`): directed graph F1 = 0.70** (precision 0.64,
+recall 0.78). Skeleton F1 is 0.70, lag-resolved F1 0.70, orientation accuracy 1.00, SHD 12.
+
+Mean directed F1 over seeds 42 / 7 / 2026:
+
+| Method | Default settings | Initial settings (`tau_max=2`, `alpha=0.01`, no log) |
+|---|---|---|
+| **PCMCI+** | **0.657** (0.70 / 0.62 / 0.65) | 0.585 |
+| PC (lag-embedded) | 0.487 (0.31 / 0.56 / 0.59) | 0.421 |
+| Lagged regression | 0.518 (0.39 / 0.59 / 0.58) | 0.516 |
+
+PCMCI+ variants (mean directed F1, same seeds): `tau_max = 2` 0.616, `alpha = 0.01` 0.615,
+with event regimes 0.616. `RobustParCorr` (rank-based) scored 0.43–0.59 on seed 42 and was
+3–5× slower, so it is available (`ci_test="robust_parcorr"`) but not the default.
+
+**Confounder (`traffic_rps`), seed 42:** no spurious sibling edges and no edge points into
+`traffic_rps` from a metric. That is, the CPU ↔ DB-pool association that exists only through
+traffic is correctly explained away. Child recall is 0.50: `traffic_rps → cpu_util` and
+`traffic_rps → db_connections` are recovered. Two are missed: `→ cache_hit_rate` (true effect
+≈ 0.03 against noise 0.01) and the direct `→ api_latency_ms`, which is absorbed by the
+mediated paths.
+
+**What is still wrong, seed 42.**
+
+- *Missed:* `cpu_util → api_latency_ms` (active only above 70 % CPU) and
+  `db_connections → error_rate` (active only above 90 % pool use). Both are threshold effects
+  that a linear test cannot see outside incidents.
+- *Extra:* five of the eight extra edges are `traffic_spike → X` shortcuts to grandchildren
+  (`cpu_util`, `api_latency_ms`, `db_latency_ms`, `error_rate`, `outage`). During a spike, CPU
+  and the DB pool saturate at their 100 % clip, so `traffic_rps` no longer screens the spike
+  off from its downstream effects. These edges are still causally meaningful: the event does
+  drive those metrics, just through mediators.
+
+These limits define the work for later phases: a nonlinear effect model in Phase 4, and
+treating event → metric shortcuts as mediated effects when ranking root causes.
