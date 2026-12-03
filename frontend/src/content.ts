@@ -74,7 +74,7 @@ export const banners: Record<PageId, { eyebrow: string; title: string; subtitle:
   overview: {
     eyebrow: 'Overview · Intervention Court',
     title: 'Find the cause. Change the outcome.',
-    subtitle: 'Put a predictive fix and a causal intervention on trial against {n} historical incidents.',
+    subtitle: 'Put a predictive fix and a causal intervention on trial against {n} seeded incidents.',
   },
   problem: {
     eyebrow: 'Challenge framing',
@@ -163,7 +163,10 @@ export const landing = {
   orbit: { core: 'Causal core', services: 'Services', database: 'Database', signals: 'Signals', causality: 'Causality' },
   stats: {
     incidents: 'Incidents replayed in the Intervention Court',
+    incidentsEvaluated: (evaluated: number, none: number) =>
+      `Incidents in the Intervention Court (${evaluated} evaluated, ${none} with no outage to prevent)`,
     success: 'Intervention success: causal vs naive',
+    successEvaluated: 'Outages prevented: causal fix vs naive predictive fix',
     f1: 'Graph F1 against the hidden ground truth',
   },
   teaserEyebrow: 'The correlation trap',
@@ -183,7 +186,8 @@ export const landing = {
     { page: 'overview', title: 'Intervention Court', text: 'The causal fix and the naive fix, replayed on the same incidents.' },
     { page: 'results', title: 'Confidence & narrative', text: 'Refutation checks, a scoreboard and a plain-language summary.' },
   ] as { page: PageId; title: string; text: string }[],
-  simulated: 'All figures are simulated demo data.',
+  simulated: 'Design placeholder figures: start the API to see the evaluated results.',
+  evaluated: 'Evaluated results, read from evaluation/*.json by the API.',
   footer: "SNH'26 - AI Track - SNH-AI-01 CausalTwin",
   builtBy: (name: string) => `Built by ${name}`,
   github: 'GitHub',
@@ -204,6 +208,7 @@ export const overview = {
   causalAction: (change: number) => `Reduce DB pool by ${Math.abs(change)}%`,
   causalWhy: 'Smallest action that breaks the retry feedback loop.',
   successRate: 'Incident success rate',
+  preventedRate: (n: number) => `Outages prevented (${n} evaluated incidents)`,
   chartY: 'Outage probability',
   chartX: 'Minutes since incident start',
   incidentWindow: 'Incident window',
@@ -211,6 +216,7 @@ export const overview = {
   stillHigh: (p: string) => `Stays at ${p}`,
   dropsTo: (p: string) => `Drops to ${p}`,
   caption: (n: number) => `n=${n} incidents`,
+  illustrative: 'Illustrative incident · design placeholder',
   readEyebrow: 'How to read this',
   readSteps: [
     { title: 'Same incident, two fixes', text: 'Both sides replay the same incidents. The shaded band is the incident window.' },
@@ -224,6 +230,7 @@ export const overview = {
   ],
   evidenceEyebrow: 'Evidence base',
   evidenceText: 'Past incidents replayed',
+  evidenceEvaluated: (evaluated: number) => `Seeded incidents replayed (${evaluated} evaluated)`,
 }
 
 export const problem = {
@@ -307,7 +314,7 @@ export const graphPage = {
 }
 
 export const telemetryPage = {
-  eyebrow: 'WebSocket stream',
+  eyebrow: 'Streaming telemetry',
   title: 'Live telemetry',
   pause: 'Pause',
   resume: 'Resume',
@@ -438,12 +445,12 @@ export const architecturePage = {
   title: 'From signal to intervention',
   layers: [
     { title: 'React · Vite · TypeScript', text: 'Interactive workspace and streaming charts' },
-    { title: 'FastAPI', text: 'REST endpoints + WebSocket stream' },
+    { title: 'FastAPI', text: 'REST endpoints + server-sent events (SSE) stream' },
     { title: 'Causal engine', text: 'tigramite PCMCI · causal-learn · DoWhy' },
     { title: 'Mechanisms & baseline', text: 'LightGBM · XGBoost + SHAP' },
     { title: 'Ground-truth simulator', text: 'Seeded incidents and hidden interventions' },
   ],
-  links: ['REST + WebSocket', 'graph JSON', 'do() calls', 'simulated telemetry'],
+  links: ['REST + SSE', 'graph JSON', 'do() calls', 'simulated telemetry'],
   linkHint: 'Requests flow down, results flow back up.',
   boundaryTitle: 'Narration boundary',
   boundaryText: [
@@ -468,7 +475,7 @@ export const methodsPage = {
     {
       tag: 'Method 03',
       title: 'Intervention success rate',
-      text: 'Each recommendation is replayed across {n} seeded incidents in a hidden simulator. Success means the intervention keeps outage risk below the target.',
+      text: 'Each recommendation is replayed on 40 seeded incidents (4 scenarios × 10 seeds) in a hidden simulator. Success means the intervention keeps outage risk below the target; incidents with no outage to prevent are reported separately.',
     },
   ],
   evidenceEyebrow: 'Where to look',
