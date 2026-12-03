@@ -9,6 +9,7 @@ How CausalTwin is evaluated against the ground-truth simulator. Definitions are 
 | 3 | Learned `do()` predictions vs. true intervention response | methodology §3.6 |
 | 4 | Recommendations judged in the true simulator (Intervention Court) | below |
 | 5 | Edge stability, refutation, interval coverage, drift detection | below; methodology §5.5 |
+| 7 | Scoreboard provenance and the grounded narrative | below; methodology §7 |
 
 ## Intervention Court (Phase 4)
 
@@ -152,3 +153,34 @@ re-learning work well. It is weaker at flagging *systematic* errors in a single 
 - **Refutation:** refuters catch only fully mediated false edges.
 - **Intervals:** they are conditional on the graph, so the three graph-induced errors from
   Phase 3 are not covered.
+
+## Model report (Phases 2 and 3)
+
+Regenerate with `make eval-model`, which writes `evaluation/model_report.json` (≈ 1.5 min;
+deterministic for the seed). It reproduces the Phase 2 graph score and the Phase 3 what-if
+comparison with their documented settings (seed 42, PCMCI+ on the benchmark frame,
+`gbm_linear` fitted on 7 days, 14 cases × 50 runs).
+
+| Check | Result |
+|---|---|
+| Graph F1 (directed, summary graph) | 0.70 (precision 0.64, recall 0.78) |
+| What-if direction accuracy | 0.79 (11 / 14 cases) |
+
+## Scoreboard and provenance (Phase 7)
+
+The dashboard's Confidence & Results page reads `GET /api/scoreboard`, which takes every
+headline number from the three reports above and names the file and field. Figures on the
+dashboard fall into three groups, and each is labelled:
+
+| Label | Source | Examples |
+|---|---|---|
+| **Evaluated** | `evaluation/*.json` via `/api/scoreboard` | graph F1 0.70; what-if direction 0.79; prevention 100 % vs 61 % over 36 / 40 incidents (4 `no_incident`); drift 4 / 4; graph F1 0.65 → 0.76 after re-learning |
+| **Live backend** | the running session (`/api/live/*`) | telemetry, the learned graph, what-if, court verdicts, the grounded narrative, refutations |
+| **Simulated · design placeholder** | `frontend/src/mock` | 147 incidents, 89 % vs 31 % success, graph F1 0.91, precision 0.94, recall 0.89, prediction error 0.038, what-if 71 % → 68 % / 12 % |
+
+The design placeholders are illustrative numbers from the dashboard design. They are not
+measurements, and they are shown only in mock mode or on pages without a live counterpart.
+
+The narrative has its own check: every number and variable it contains must trace back to
+the session facts (methodology §7.3). The endpoint reports the result, and the dashboard
+shows it next to the text.

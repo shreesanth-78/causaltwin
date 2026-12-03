@@ -27,3 +27,9 @@ Results, Requirements, Architecture, Methods & Limits and Roadmap.
 - `src/config.ts`: switches, phase / requirement status and project placeholders.
 - `src/mock/`: the mock data layer.
 - `src/pages/`: one component per page; `src/components/`: shell and shared UI.
+
+## Provenance and tests
+
+Figures are labelled by where they come from: **Evaluated** (`/api/scoreboard`, read from
+`evaluation/*.json`), **Live backend** (the running session) or **Simulated · design
+placeholder** (`src/mock`). `npm test` runs the Vitest suites (insight labels, mock data layer).

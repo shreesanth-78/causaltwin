@@ -16,8 +16,10 @@ _Stub — filled in as phases land._
   - `confidence`: bootstrap edge stability, effect intervals, DoWhy refutations, drift
     detection and re-learning (`methodology.md` §5)
   - `baseline` — naive XGBoost + SHAP recommender (the Correlation Trap)
-  - `explain` — narration of findings (`NARRATION_MODE=mock|llm`)
-  - `api` — FastAPI HTTP layer: routes, Pydantic schemas, in-memory store (`methodology.md` §3.5)
+  - `explain`: narrative facts, deterministic narrative, grounding check and optional LLM
+    rephrasing (`NARRATION_MODE=mock|llm`, `methodology.md` §7)
+  - `api` — FastAPI HTTP layer: routes, Pydantic schemas, in-memory store (`methodology.md` §3.5);
+    `live.py` sessions (§6), `reports.py` evaluation reports for the scoreboard (§7.6)
 - `backend/causaltwin/simulator/stream.py`: step-wise simulator behind live sessions
 - `frontend/`: React + TypeScript + Vite + Tailwind dashboard (`useLive` hook for
   session / stream state; telemetry, causal graph, simulation, what-if and
