@@ -16,7 +16,7 @@ help:
 	@echo "api    - run FastAPI backend on http://127.0.0.1:8000 (reload)"
 	@echo "web    - run Vite frontend on http://localhost:5173"
 	@echo "dev    - print how to run api + web together"
-	@echo "test   - run backend tests"
+	@echo "test   - run backend (pytest) and frontend (Vitest) tests"
 	@echo "lint   - run ruff (backend) and oxlint (frontend)"
 	@echo "eval   - run the Intervention Court (N=10 seeded incidents per scenario)"
 	@echo "eval-confidence - stability, refutation, interval coverage and drift report"
