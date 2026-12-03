@@ -72,10 +72,3 @@ export const REQUIREMENTS: {
     { id: 'dataset', page: 'telemetry', status: 'live' },
   ],
 }
-
-/** Project links and credits: placeholders until filled in. */
-export const PROJECT = {
-  builder: '[Builder name]',
-  githubUrl: '',
-  videoUrl: '',
-}

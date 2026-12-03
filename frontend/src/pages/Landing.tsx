@@ -1,7 +1,6 @@
 import { Icon } from '../components/icons'
 import type { IconName } from '../components/icons'
 import { Logo } from '../components/Shell'
-import { PROJECT } from '../config'
 import { brand, landing, overview } from '../content'
 import { SimBadge } from '../components/ui'
 import { useHeadline } from '../evaluated'
@@ -175,13 +174,8 @@ export default function Landing() {
       </section>
 
       <footer className="relative border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-10 py-6 text-sm text-slate-500">
-          <span className="font-medium text-slate-700">{landing.footer}</span>
-          <div className="flex flex-wrap items-center gap-5">
-            <span>{landing.builtBy(PROJECT.builder)}</span>
-            <FooterLink url={PROJECT.githubUrl} icon="github" label={landing.github} />
-            <FooterLink url={PROJECT.videoUrl} icon="video" label={landing.video} />
-          </div>
+        <div className="mx-auto max-w-7xl px-10 py-6 text-center text-sm font-medium text-slate-700">
+          {landing.footer}
         </div>
       </footer>
     </div>
@@ -195,21 +189,4 @@ const FEATURE_ICON: Record<string, IconName> = {
   recommendation: 'bulb',
   overview: 'scale',
   results: 'chart',
-}
-
-function FooterLink({ url, icon, label }: { url: string; icon: IconName; label: string }) {
-  if (!url) {
-    return (
-      <span className="flex items-center gap-1.5 text-slate-400" title={landing.linkPending}>
-        <Icon name={icon} className="h-4 w-4" />
-        {label} ({landing.linkPending})
-      </span>
-    )
-  }
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 hover:text-indigo-600">
-      <Icon name={icon} className="h-4 w-4" />
-      {label}
-    </a>
-  )
 }

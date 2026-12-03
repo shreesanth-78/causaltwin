@@ -40,9 +40,9 @@ verified. Items still to come are listed at the end.
 - [x] Narratives grounded in structured facts; LLM optional and validated
 - [x] No secrets in the repository (`.env` is ignored; `.env.example` has no values)
 - [x] Documentation: architecture, methodology, evaluation
+- [x] Author, contact and repository link in the README (the landing footer shows only the challenge line)
 
 ## Still to come
 
 - [ ] Demo video and the step-by-step demo script (`docs/demo-script.md`)
-- [ ] Builder name and GitHub / video links in the dashboard footer (`frontend/src/config.ts`)
 - [ ] Final submission tag

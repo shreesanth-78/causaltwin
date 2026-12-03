@@ -190,10 +190,6 @@ export const landing = {
   simulated: 'Design placeholder figures: start the API to see the evaluated results.',
   evaluated: 'Evaluated results, read from evaluation/*.json by the API.',
   footer: "SNH'26 - AI Track - SNH-AI-01 CausalTwin",
-  builtBy: (name: string) => `Built by ${name}`,
-  github: 'GitHub',
-  video: 'Demo video',
-  linkPending: 'link to be added',
 }
 
 export const overview = {
