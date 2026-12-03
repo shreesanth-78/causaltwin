@@ -1278,3 +1278,71 @@ numbers come from the dashboard design and are not measurements). See `evaluatio
   the DB pool" judged prevented, 43 % → 0 %; naive "scale out the API tier" a trap), then a
   narrative with 29 numbers traced to the facts, then refutations from the Results table and
   the edge inspector. No console errors.
+
+## 8. Hardening and deployment (Phase 8)
+
+### 8.1 Learned-model cache and warm-up
+
+A full live session needs a discovered graph and a fitted model: about 37 s on a warm
+machine and about 80 s on a cold start. That cost is paid once:
+
+- **Memory:** one learned side per `(seed, fast)` for the life of the process.
+- **Disk:** a pickle in `CACHE_DIR` (default `<repo>/.cache`), named by seed, size and a
+  fingerprint of the package version and the source of `simulator`, `ingest`, `discovery`
+  and `model`. Changing that code invalidates the cache, so a stale model is never served.
+  A file that fails to load is deleted and the model relearned; files are written
+  atomically. Loading takes about 0.1 s and gives identical rollouts.
+- **Warm-up:** `WARMUP=full|fast|both` learns in a background thread at startup. Docker
+  Compose sets `full`. `/api/health` reports each size as `idle`, `learning`, `ready` or
+  `failed`, with the source (`memory`, `disk` or `learned`) and the time taken.
+- **Locks:** each `(seed, fast)` has its own lock, so a fast session never waits behind a
+  full one that is still learning.
+
+### 8.2 API errors and validation
+
+- **Unexpected errors** return JSON `{detail, error_id, type}` with status 500; the same
+  id is in the server log, and internal messages are not exposed.
+- **Seeds** must lie in `[0, 2^32 − 1]` on every route; outside that range is a 422
+  instead of a numpy error.
+- **Live what-ifs** are rejected with a 422 that says why when they:
+  - set the outcome (`outage`);
+  - repeat a variable;
+  - use a value outside the variable's physical range (`simulator.DOMAINS`: events in
+    [0, 1], percentages in [0, 100], rates in [0, 1], latencies and traffic ≥ 0).
+
+### 8.3 Dashboard resilience
+
+- **Requests** (`http.ts`) have per-call timeouts: 15 s for reads, 30 s for commands, and
+  3–10 min for learning, the court, re-learning and refutation.
+- **Retries:** reads retry twice with exponential backoff on network errors, timeouts and
+  502 / 503 / 504. Commands are never re-sent, so an action is not applied twice.
+- **Errors** are plain language: an unreachable API, a timeout, or the server's own
+  validation message.
+- **Stream:** the live stream reconnects up to three times with backoff. If the server no
+  longer has the session (for example after an API restart), the dashboard returns to the
+  start card and says so.
+- **Error boundaries:** every page has one, so a rendering error stays in its panel.
+- **Warm-up state:** the start card shows the server's model state ("warming up", "ready"
+  or "failed").
+
+### 8.4 Deployment
+
+`docker-compose.yml` runs two containers:
+
+- `api`: Python 3.12 slim, non-root, with a health check, the evaluation reports and a
+  model-cache volume;
+- `web`: the Vite build served by nginx on port 8080, proxying `/api` with buffering off
+  so the live stream works.
+
+The native workflow (`make api`, `make web`, mock mode) is unchanged. CI builds both images
+and smoke-tests the running stack through the proxy.
+
+### 8.5 Verification
+
+- **Backend:** `tests/test_hardening.py`. It covers the disk cache (saved and reloaded,
+  corrupt file discarded, cache disabled, fingerprint in the name), per-configuration
+  locks, warm-up status, failed learning not cached, JSON errors with an id,
+  out-of-range seeds and invalid what-ifs. A session-wide fixture points the cache at a
+  temporary directory, so tests never use the developer's cache.
+- **Frontend:** `src/http.test.ts`. It covers timeouts, retries for reads only, an
+  unreachable API, flattened validation details, and lost-session detection.

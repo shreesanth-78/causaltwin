@@ -35,6 +35,7 @@ from causaltwin.simulator.interventions import (
 )
 from causaltwin.simulator.scm import (
     DEFAULT_PARAMS,
+    DOMAINS,
     EDGE_COEFFICIENTS,
     OPTIONAL_EDGES,
     REGIME_SHIFTS,
@@ -46,6 +47,7 @@ from causaltwin.simulator.scm import (
 )
 
 __all__ = [
+    "DOMAINS",
     "CONFOUNDERS",
     "DEFAULT_PARAMS",
     "DEFAULT_STEPS",

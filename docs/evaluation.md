@@ -184,3 +184,16 @@ measurements, and they are shown only in mock mode or on pages without a live co
 The narrative has its own check: every number and variable it contains must trace back to
 the session facts (methodology §7.3). The endpoint reports the result, and the dashboard
 shows it next to the text.
+
+## Reproducibility and quality gates
+
+| Check | Command | Result |
+|---|---|---|
+| Model report | `make eval-model` | graph F1 0.70, what-if direction 0.79 |
+| Intervention Court | `make eval` | 100 % vs 61 % prevented, 36 / 40 evaluated |
+| Confidence and drift | `make eval-confidence` | drift 4 / 4, F1 0.65 → 0.76 |
+| Backend tests and lint | `make test`, `make lint` | 201 pytest tests; ruff clean |
+| Frontend tests, lint and build | `npm test`, `npm run lint`, `npm run build` | 18 Vitest tests; clean |
+| Container stack | `docker compose up --build` | both images build; CI smoke-tests health, page and scoreboard through the proxy |
+
+Each report depends only on `RANDOM_SEED`, so a rerun reproduces the committed files.

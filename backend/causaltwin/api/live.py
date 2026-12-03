@@ -18,15 +18,17 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from causaltwin.api.learned import learned_for
 from causaltwin.api.reports import benchmark_edge_confidence, benchmark_scoreboard
 from causaltwin.api.store import BoundedStore
 from causaltwin.config import get_settings
-from causaltwin.discovery import DiscoveredGraph, benchmark_frame, discover, evaluate_graph
+from causaltwin.discovery import DiscoveredGraph, discover, evaluate_graph
 from causaltwin.explain.facts import NarrativeFacts
 from causaltwin.ingest import CausalFrame
 from causaltwin.model import Intervention, StructuralModel
 from causaltwin.simulator import (
     DEFAULT_PARAMS,
+    DOMAINS,
     EVENT_VARIABLES,
     OUTCOME,
     REGIME_SHIFTS,
@@ -44,43 +46,6 @@ router = APIRouter(prefix="/api")
 PREROLL = 1440
 BACKGROUND_DURATIONS = {"deploy": (60, 150), "config_push": (30, 90), "traffic_spike": (20, 60)}
 METRICS = tuple(v for v in VARIABLE_NAMES if v not in EVENT_VARIABLES and v != OUTCOME)
-
-
-# --- learned side (cached per settings) -------------------------------------------------
-
-
-@dataclass
-class Learned:
-    graph: DiscoveredGraph
-    model: StructuralModel
-    train_frame: CausalFrame
-    discovery_frame: CausalFrame
-
-
-_LEARNED: dict[tuple[int, bool], Learned] = {}
-_LEARNED_LOCK = threading.Lock()
-
-
-def learned_for(seed: int, fast: bool) -> Learned:
-    """Discovered graph + fitted model, cached per ``(seed, fast)``.
-
-    ``fast`` uses a smaller setup (2-day discovery, 3-day history) for tests and quick
-    demos; the default matches the evaluated pipeline (3-day discovery benchmark, 7-day
-    history). Both use ``gbm_linear``.
-    """
-    key = (seed, fast)
-    with _LEARNED_LOCK:
-        if key not in _LEARNED:
-            if fast:
-                data = benchmark_frame(seed, n_steps=2880, n_events=8)
-                train = benchmark_frame(seed, n_steps=4320, n_events=12)
-            else:
-                data = benchmark_frame(seed)
-                train = benchmark_frame(seed, n_steps=10080, n_events=40)
-            graph = discover(data)
-            model = StructuralModel.fit(train, graph, "gbm_linear", seed=seed)
-            _LEARNED[key] = Learned(graph, model, train, data)
-        return _LEARNED[key]
 
 
 # --- session ------------------------------------------------------------------------------
@@ -316,8 +281,11 @@ def _session(sid: str) -> Session:
 # --- request models -----------------------------------------------------------------------
 
 
+SEED_MAX = 2**32 - 1  # numpy seeds must fit in an unsigned 32-bit integer
+
+
 class SessionRequest(BaseModel):
-    seed: int | None = None
+    seed: int | None = Field(None, ge=0, le=SEED_MAX)
     fast: bool = Field(False, description="Smaller training setup (tests, quick demos)")
     background_rate: float = Field(
         0.0, ge=0, le=48, description="Random background incidents per simulated day"
@@ -562,6 +530,25 @@ def relearn(sid: str, req: RelearnRequest) -> dict[str, Any]:
         }
 
 
+def check_interventions(interventions: list[InterventionIn]) -> None:
+    """422 for an unknown variable, the outcome, a repeated variable or an out-of-range value."""
+    names = [iv.variable for iv in interventions]
+    unknown = [n for n in names if n not in VARIABLE_NAMES]
+    if unknown:
+        raise HTTPException(422, f"Unknown variable(s): {unknown}")
+    if OUTCOME in names:
+        raise HTTPException(422, f"{OUTCOME!r} is the outcome being predicted and cannot be set")
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise HTTPException(422, f"Each variable can be set once; repeated: {repeated}")
+    for iv in interventions:
+        lo, hi = DOMAINS[iv.variable]
+        if not lo <= iv.value <= hi:
+            raise HTTPException(
+                422, f"do({iv.variable} = {iv.value:g}) is outside its range [{lo:g}, {hi:g}]"
+            )
+
+
 def _mean_trajectory(values: np.ndarray) -> list[float]:
     return [round(float(x), 5) for x in values]
 
@@ -569,9 +556,7 @@ def _mean_trajectory(values: np.ndarray) -> list[float]:
 @router.post("/live/{sid}/whatif")
 def live_whatif(sid: str, req: LiveWhatIfRequest) -> dict[str, Any]:
     s = _session(sid)
-    unknown = [iv.variable for iv in req.interventions if iv.variable not in VARIABLE_NAMES]
-    if unknown:
-        raise HTTPException(422, f"Unknown variable(s): {unknown}")
+    check_interventions(req.interventions)
     with s.lock:
         t, h = s.now, req.horizon
         ctx = s.context(h)

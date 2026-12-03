@@ -506,7 +506,7 @@ export const live = {
   background: 'Background incidents (about 4 per simulated day)',
   start: 'Start session',
   starting: 'Learning the causal twin…',
-  apiDown: 'The API is unreachable. Start it with make api, then try again.',
+  apiDown: 'The API is unreachable. Start it (make api, or docker compose up), then try again.',
   chip: (clock: string, regime: string, version: number) => `${clock} · ${regime} · graph v${version}`,
   baseRegime: 'base regime',
   newSession: 'New session',
@@ -614,7 +614,7 @@ export const insights = {
   results: {
     evaluatedEyebrow: 'Evaluation',
     evaluatedTitle: 'Evaluated benchmark',
-    offline: 'Start the API (make api) to load the evaluated metrics from evaluation/*.json.',
+    offline: 'Start the API (make api, or docker compose up) to load the evaluated metrics from evaluation/*.json.',
     missing: (files: string) => `Missing reports: ${files}`,
     placeholderTitle: 'Design scoreboard',
     sessionEyebrow: 'This session',
@@ -631,6 +631,21 @@ export const insights = {
     edgesTitle: 'Refutation per learned edge',
     edgesHint: 'Directed edges can be refuted on this session’s data.',
   },
+}
+
+export const errors = {
+  network: 'Cannot reach the API. Check that it is running (make api, or docker compose up) and try again.',
+  timeout: (s: number) => `The API did not answer within ${s} s. It may still be busy; try again.`,
+  http: (status: number) => `The API returned an error (HTTP ${status}).`,
+  sessionGone: 'This session is no longer on the server (the API restarted or dropped it). Start a new session.',
+  streamLost: 'The live stream was interrupted and could not reconnect.',
+  reconnecting: (n: number, of: number) => `Stream interrupted, reconnecting (${n}/${of})…`,
+  pageTitle: 'This panel hit an error',
+  pageText: 'The rest of the dashboard still works. Reload the panel to try again.',
+  reload: 'Reload panel',
+  warming: (since: string) => `The model is warming up on the server${since}. Starting a session now waits for it.`,
+  warmFailed: (e: string) => `Warm-up failed on the server: ${e}`,
+  ready: 'The model is ready: a new session starts in seconds.',
 }
 
 /** Replace ``{n}`` in a template. */

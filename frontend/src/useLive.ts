@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from './api'
+import { errors as errorCopy } from './content'
+import { backoffMs, isSessionGone, messageOf } from './http'
 import type { EventKind, GraphView, Header, RelearnResult, Row } from './types'
 
 const BUFFER = 720
+const STREAM_RETRIES = 3
 
 export type Live = {
   header: Header | null
@@ -43,46 +46,93 @@ export function useLive(): Live {
     })
   }, [])
 
+  const reconnects = useRef(0)
+  const retryTimer = useRef<number | undefined>(undefined)
+  const reopen = useRef<((sid: string, steps: number) => void) | null>(null)
+
   const closeStream = useCallback(() => {
+    window.clearTimeout(retryTimer.current)
     source.current?.close()
     source.current = null
     setPlaying(false)
   }, [])
 
+  /** The server no longer has this session (for example the API restarted): start over. */
+  const expire = useCallback(() => {
+    closeStream()
+    setHeader(null)
+    setRows([])
+    setGraph(null)
+    setLastRelearn(null)
+    setError(errorCopy.sessionGone)
+  }, [closeStream])
+
   const openStream = useCallback(
     (sid: string, steps: number) => {
+      window.clearTimeout(retryTimer.current)
       source.current?.close()
       const es = new EventSource(api.streamUrl(sid, steps, 300))
       es.addEventListener('tick', (msg) => {
         const data = JSON.parse((msg as MessageEvent<string>).data) as Header & { rows: Row[] }
         const { rows: newRows, ...head } = data
+        if (reconnects.current > 0) {
+          reconnects.current = 0
+          setError(null)
+        }
         setHeader(head)
         append(newRows)
       })
       es.addEventListener('end', () => closeStream())
       es.onerror = () => {
-        closeStream()
-        setError('Stream disconnected')
+        es.close()
+        if (source.current !== es) return
+        const attempt = reconnects.current
+        if (attempt >= STREAM_RETRIES) {
+          closeStream()
+          setError(errorCopy.streamLost)
+          return
+        }
+        reconnects.current = attempt + 1
+        setError(errorCopy.reconnecting(attempt + 1, STREAM_RETRIES))
+        retryTimer.current = window.setTimeout(() => {
+          api
+            .session(sid, 0)
+            .then(() => reopen.current?.(sid, steps))
+            .catch((e) => (isSessionGone(e) ? expire() : reopen.current?.(sid, steps)))
+        }, backoffMs(attempt, 1000))
       }
       source.current = es
       setPlaying(true)
     },
-    [append, closeStream],
+    [append, closeStream, expire],
+  )
+  useEffect(() => {
+    reopen.current = openStream
+  }, [openStream])
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(retryTimer.current)
+      source.current?.close()
+    },
+    [],
   )
 
-  useEffect(() => () => source.current?.close(), [])
-
-  const run = useCallback(async (label: string, fn: () => Promise<void>) => {
-    setBusy(label)
-    setError(null)
-    try {
-      await fn()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
-  }, [])
+  const run = useCallback(
+    async (label: string, fn: () => Promise<void>) => {
+      setBusy(label)
+      setError(null)
+      try {
+        await fn()
+      } catch (e) {
+        if (isSessionGone(e)) expire()
+        else setError(messageOf(e))
+      } finally {
+        setBusy(null)
+      }
+    },
+    [expire],
+  )
 
   const refresh = useCallback(async (sid: string) => {
     const s = await api.session(sid, 0)

@@ -10,7 +10,7 @@
 | 5 | Confidence & Drift | ✅ Complete (2026-12-02): drift 4/4 detected, 0 false alarms | PR #7, `phase-5-complete` |
 | 6 | Streaming API & Dashboard | ✅ Complete (2026-12-02): live twin + dashboard, verified end to end | PR #8, `phase-6-complete` (`/api/live/*` REST + SSE, React dashboard); multi-page dashboard rebuilt from the design (PR #9) and live backend mode (PR #10) |
 | 7 | Grounded Explanation & Scoreboard | ✅ Complete (2026-12-03): narrative grounded in session facts, scoreboard metrics with report provenance | PR #11, `phase-7-complete` (`/live/{sid}/narrative`, `/live/{sid}/refute`, `/scoreboard`, `make eval-model`) |
-| 8 | Hardening, Docs & Deploy | Not started | Docker lands here |
+| 8 | Hardening, Docs & Deploy | ✅ Complete (2026-12-03): Docker stack, model cache and warm-up, API and dashboard hardening, final docs | PR #13, `phase-8-complete` (`docker compose up --build`, `docs/submission-checklist.md`) |
 | 9 | Demo & Submission | Not started | |
 
 ## Phase 0 checklist
@@ -161,8 +161,25 @@
 - [x] Docs: methodology §7, evaluation (model report, provenance), README
 - [x] CI green on PR, merged, tagged `phase-7-complete`
 
+## Phase 8 checklist
+
+- [x] Docker: `backend/Dockerfile`, `frontend/Dockerfile` (nginx proxy for `/api` and the
+      live stream), `docker-compose.yml`, `.dockerignore` files; `make docker-up` /
+      `docker-down`; native `make api` / `make web` and mock mode unchanged
+- [x] Learned-model disk cache keyed by a code fingerprint, per-configuration locks and
+      optional background warm-up reported by `/api/health` (methodology §8.1)
+- [x] API: JSON 500s with an error id; seed bounds; live what-ifs reject the outcome,
+      repeated variables and out-of-range values (§8.2)
+- [x] Dashboard: timeouts, retries for reads, readable errors, stream reconnects, lost
+      sessions handled, per-page error boundaries, warm-up state on the start card (§8.3)
+- [x] Regression tests: `test_hardening.py` (19), `http.test.ts` (8)
+- [x] Docs: architecture rewritten, methodology §8, evaluation quality gates, README Docker
+      option, submission checklist (`docs/submission-checklist.md`); MIT `LICENSE` present
+- [x] CI: Docker job builds both images and smoke-tests the stack
+- [x] CI green on PR, merged, tagged `phase-8-complete`
+
 ## Notes
 
 - Windows Smart App Control blocks native extensions in pandas 3.x and statsmodels 0.15 wheels,
   so `pandas<3` and `statsmodels<0.15` are pinned.
-- Docker is deferred to Phase 8.
+- Docker landed in Phase 8 (`docker compose up --build`).

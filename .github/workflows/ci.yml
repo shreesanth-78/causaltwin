@@ -45,3 +45,26 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate compose file
+        run: docker compose config --quiet
+      - name: Build images
+        run: docker compose build
+      - name: Smoke test through the dashboard proxy
+        env:
+          WARMUP: none
+        run: |
+          docker compose up -d
+          for i in $(seq 1 40); do curl -fsS http://localhost:8080/api/health && break; sleep 3; done
+          curl -fsS http://localhost:8080/api/health | grep -q '"status":"ok"'
+          curl -fsS http://localhost:8080/ | grep -q 'id="root"'
+          curl -fsS http://localhost:8080/api/scoreboard | grep -q '"graph_f1"'
+      - name: Logs and teardown
+        if: always()
+        run: |
+          docker compose logs --tail 60
+          docker compose down -v

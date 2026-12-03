@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+SEED_MAX = 2**32 - 1  # numpy seeds must fit in an unsigned 32-bit integer
+
 
 class EventOut(BaseModel):
     kind: str
@@ -38,7 +40,7 @@ class TruthGraphOut(BaseModel):
 
 
 class DiscoveryRequest(BaseModel):
-    seed: int | None = None
+    seed: int | None = Field(None, ge=0, le=SEED_MAX)
     n_steps: int = Field(4320, ge=200, le=20160)
     n_events: int = Field(12, ge=1, le=100)
     method: Literal["pcmciplus", "pc", "granger"] = "pcmciplus"
@@ -132,7 +134,7 @@ class WhatIfRequest(BaseModel):
     scenario: str
     interventions: list[InterventionIn] = Field(..., min_length=1)
     n_runs: int = Field(30, ge=1, le=500)
-    seed: int | None = None
+    seed: int | None = Field(None, ge=0, le=SEED_MAX)
     window: tuple[int, int] | None = None
     warmup: int = Field(60, ge=0, le=1440)
     compare_truth: bool = False
@@ -191,7 +193,7 @@ class RefuteOut(BaseModel):
 
 class DriftRequest(BaseModel):
     model_id: str
-    seed: int | None = None
+    seed: int | None = Field(None, ge=0, le=SEED_MAX)
     n_steps: int = Field(8640, ge=2880, le=40320)
     n_events: int = Field(24, ge=0, le=200)
     shift: str | None = Field(
@@ -211,11 +213,14 @@ class DriftOut(BaseModel):
 class RecommendRequest(BaseModel):
     model_id: str
     scenario: str
-    seed: int | None = None
+    seed: int | None = Field(None, ge=0, le=SEED_MAX)
     target: float = Field(0.05, gt=0, lt=1)
     n_runs: int = Field(20, ge=1, le=200)
     incident_seed: int | None = Field(
-        None, description="Jitter the scenario into a seeded incident (Intervention Court)"
+        None,
+        ge=0,
+        le=SEED_MAX,
+        description="Jitter the scenario into a seeded incident (Intervention Court)",
     )
     detection_delay: int = Field(
         5, ge=1, le=600, description="Minutes after incident start when the decision is made"

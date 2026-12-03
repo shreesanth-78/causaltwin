@@ -88,7 +88,7 @@ const HEALTH_DOT = { ok: 'bg-emerald-500', checking: 'bg-slate-300 animate-pulse
 const HEALTH_TEXT = { ok: 'text-slate-600', checking: 'text-slate-400', down: 'text-rose-600' }
 
 function Header({ onGuide }: { onGuide: () => void }) {
-  const health = useApiHealth()
+  const { status: health } = useApiHealth()
   return (
     <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-8 backdrop-blur">
       <span role="status" className={`flex items-center gap-2 text-xs transition-colors duration-300 ${HEALTH_TEXT[health]}`}>

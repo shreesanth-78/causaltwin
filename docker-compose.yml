@@ -1,0 +1,43 @@
+# CausalTwin: API + dashboard.
+#   docker compose up --build        then open http://localhost:8080
+# Optional settings come from .env (see .env.example). WARMUP=full learns the live-session
+# model in the background at startup and caches it in the model-cache volume, so later
+# starts and sessions are fast.
+name: causaltwin
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: causaltwin-api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      WARMUP: ${WARMUP:-full}
+      CACHE_DIR: /data/cache
+      EVALUATION_DIR: /app/evaluation
+    volumes:
+      - model-cache:/data/cache
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_USE_MOCK: ${VITE_USE_MOCK:-false}
+    image: causaltwin-web
+    environment:
+      API_UPSTREAM: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  model-cache:
