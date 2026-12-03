@@ -9,6 +9,7 @@ SNH '26 · AI Track · **SNH-AI-01**
 | | |
 |---|---|
 | **Live dashboard** | **https://causaltwin-clul.vercel.app** |
+| **Demo video** | https://youtu.be/PsRo3Wnz2Ss |
 | **Hosted API** | https://causaltwin-api.onrender.com (FastAPI; health: [`/api/health`](https://causaltwin-api.onrender.com/api/health), docs: [`/docs`](https://causaltwin-api.onrender.com/docs)) |
 | **Repository** | https://github.com/shreesanth-78/causaltwin |
 | **Run it yourself** | `docker compose up --build`, or `make api` + `make web` ([guide](#guide-for-judges-how-to-run-and-test)) |
