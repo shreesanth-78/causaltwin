@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from causaltwin.api.learned import learned_for
+from causaltwin.api.learned import ensemble_for, learned_for
 from causaltwin.api.reports import benchmark_edge_confidence, benchmark_scoreboard
 from causaltwin.api.store import BoundedStore
 from causaltwin.config import get_settings
@@ -584,13 +584,18 @@ def live_whatif(sid: str, req: LiveWhatIfRequest) -> dict[str, Any]:
             from causaltwin.confidence import ModelEnsemble, effect_interval
 
             if req.ensemble_size not in s.ensembles:
-                s.ensembles[req.ensemble_size] = ModelEnsemble.fit(
-                    s.train_frame if s.graph_version == 1 else s.frame(s.relearn_from),
-                    s.graph,
-                    k=req.ensemble_size,
-                    regressor=s.model.regressor,
-                    seed=s.seed,
-                )
+                if s.graph_version == 1:
+                    # The original graph's ensemble is shared and cached (and can be built
+                    # into the image), since fitting it is the slow part of an interval.
+                    s.ensembles[req.ensemble_size] = ensemble_for(s.seed, s.fast, req.ensemble_size)
+                else:
+                    s.ensembles[req.ensemble_size] = ModelEnsemble.fit(
+                        s.frame(s.relearn_from),
+                        s.graph,
+                        k=req.ensemble_size,
+                        regressor=s.model.regressor,
+                        seed=s.seed,
+                    )
             out["interval"] = effect_interval(
                 s.model,
                 s.ensembles[req.ensemble_size],

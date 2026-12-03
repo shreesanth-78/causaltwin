@@ -192,3 +192,39 @@ def test_cors_allows_the_dev_dashboard_and_rejects_unknown_origins():
     assert ok.headers["access-control-allow-origin"] == "http://localhost:5173"
     bad = client.get("/api/health", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in bad.headers
+
+
+def test_interval_ensemble_is_cached_on_disk_and_prebuilt(stub_build, monkeypatch):
+    fits: list[tuple[int, int]] = []
+
+    def fit(learned_side, k, seed):
+        fits.append((seed, k))
+        return {"members": k, "graph": learned_side.graph}
+
+    monkeypatch.setattr(learned, "fit_ensemble", fit)
+    first = learned.ensemble_for(907, True, 3)
+    assert first == {"members": 3, "graph": "g907"} and fits == [(907, 3)]
+    path = learned.ensemble_cache_path(907, True, 3)
+    assert path.is_file() and path.name.endswith("-ens3.pkl")
+    assert learned.ensemble_for(907, True, 3) is first
+    learned.clear_memory()
+    assert learned.ensemble_for(907, True, 3) == first and fits == [(907, 3)]
+
+    status = learned.prebuild("fast", seed=908, ensemble_k=2)
+    assert status["fast"]["state"] == "ready" and (908, 2) in fits
+    assert learned.ensemble_cache_path(908, True, 2).is_file()
+
+
+def test_module_prebuild_writes_a_cache_the_server_can_load(stub_build, monkeypatch):
+    """The image build step (`python -m causaltwin.api.learned`) must not pickle __main__ types."""
+    import runpy
+    import sys
+
+    monkeypatch.setattr(learned, "fit_ensemble", lambda side, k, seed: {"members": k})
+    monkeypatch.setattr(get_settings(), "random_seed", 909)
+    monkeypatch.setattr(sys, "argv", ["learned", "fast"])
+    runpy.run_module("causaltwin.api.learned", run_name="__main__")
+    assert stub_build == [(909, True)]
+    learned.clear_memory()
+    reloaded = learned._load(learned.cache_path(909, True))
+    assert isinstance(reloaded, learned.Learned) and reloaded.graph == "g909"

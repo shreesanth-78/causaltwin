@@ -38,7 +38,7 @@ CACHE_FORMAT = 1
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
 REPO_CACHE = Path(__file__).resolve().parents[3] / ".cache"
 # Code whose output the cache stores: any change to these invalidates every cached model.
-FINGERPRINT_PACKAGES = ("simulator", "ingest", "discovery", "model")
+FINGERPRINT_PACKAGES = ("simulator", "ingest", "discovery", "model", "confidence")
 
 State = Literal["idle", "learning", "ready", "failed"]
 
@@ -68,8 +68,9 @@ class Status:
 
 
 _memory: dict[tuple[int, bool], Learned] = {}
+_ensembles: dict[tuple[int, bool, int], object] = {}
 _status: dict[tuple[int, bool], Status] = {}
-_locks: dict[tuple[int, bool], threading.Lock] = {}
+_locks: dict[tuple, threading.Lock] = {}
 _guard = threading.Lock()
 _fingerprint: str | None = None
 
@@ -117,7 +118,7 @@ def _load(path: Path | None) -> Learned | None:
         return None
 
 
-def _save(path: Path | None, learned: Learned) -> None:
+def _save(path: Path | None, learned: object) -> None:
     if path is None:
         return
     try:
@@ -148,7 +149,7 @@ def build(seed: int, fast: bool) -> Learned:
     return Learned(graph, model, train, data)
 
 
-def _lock(key: tuple[int, bool]) -> threading.Lock:
+def _lock(key: tuple) -> threading.Lock:
     with _guard:
         return _locks.setdefault(key, threading.Lock())
 
@@ -195,6 +196,58 @@ def status(seed: int | None = None) -> dict[str, object]:
     return out
 
 
+def fit_ensemble(learned: Learned, k: int, seed: int) -> object:
+    """``k`` models on subsamples of the training data, for effect intervals (section 5.2)."""
+    from causaltwin.confidence import ModelEnsemble
+
+    return ModelEnsemble.fit(
+        learned.train_frame, learned.graph, k=k, regressor=learned.model.regressor, seed=seed
+    )
+
+
+def ensemble_cache_path(seed: int, fast: bool, k: int) -> Path | None:
+    path = cache_path(seed, fast)
+    return None if path is None else path.with_name(path.stem + f"-ens{k}" + path.suffix)
+
+
+def ensemble_for(seed: int, fast: bool, k: int) -> object:
+    """Cached interval ensemble for the learned side of ``(seed, fast)``: memory, disk, fit.
+
+    Fitting ``k`` models is the slowest part of a what-if with intervals (minutes on a small
+    CPU), so it is cached like the model and can be built into an image.
+    """
+    key = (seed, fast, k)
+    if key in _ensembles:
+        return _ensembles[key]
+    with _lock(key):
+        if key in _ensembles:
+            return _ensembles[key]
+        path = ensemble_cache_path(seed, fast, k)
+        ensemble = None
+        if path is not None and path.is_file():
+            try:
+                with path.open("rb") as f:
+                    ensemble = pickle.load(f)  # noqa: S301 - written by this service
+            except Exception as exc:  # noqa: BLE001 - a bad cache file is discarded
+                log.warning("Discarding unreadable ensemble cache %s: %s", path, exc)
+                path.unlink(missing_ok=True)
+        if ensemble is None:
+            ensemble = fit_ensemble(learned_for(seed, fast), k, seed)
+            _save(path, ensemble)
+        _ensembles[key] = ensemble
+        return ensemble
+
+
+def prebuild(spec: str, seed: int | None = None, ensemble_k: int = 3) -> dict[str, object]:
+    """Learn and cache the model and its interval ensemble now (used at image build time)."""
+    seed = get_settings().random_seed if seed is None else seed
+    sizes = {"full": (False,), "fast": (True,), "both": (False, True)}.get(spec, ())
+    for fast in sizes:
+        learned_for(seed, fast)
+        ensemble_for(seed, fast, ensemble_k)
+    return status(seed)
+
+
 def warm_up(spec: str, seed: int | None = None) -> threading.Thread | None:
     """Learn ``full``, ``fast`` or ``both`` in a background thread; ``none`` does nothing."""
     sizes = {"full": (False,), "fast": (True,), "both": (False, True)}.get(spec, ())
@@ -219,3 +272,14 @@ def clear_memory() -> None:
     with _guard:
         _memory.clear()
         _status.clear()
+        _ensembles.clear()
+
+
+if __name__ == "__main__":  # python -m causaltwin.api.learned full|fast|both
+    import sys
+
+    # Go through the imported module: objects pickled from ``__main__`` would name their class
+    # ``__main__.Learned``, which the server cannot load, so the prebuilt cache would be discarded.
+    from causaltwin.api import learned as _module
+
+    print(_module.prebuild(sys.argv[1] if len(sys.argv) > 1 else "full"))

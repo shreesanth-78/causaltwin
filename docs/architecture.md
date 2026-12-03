@@ -69,7 +69,7 @@ dashboard that drives it. Method details are in `methodology.md`; results in `ev
 | Native | `make api` and `make web` | API http://127.0.0.1:8000, dashboard http://localhost:5173 (Vite proxies `/api`) |
 | Native, mock only | `VITE_USE_MOCK=true` in `frontend/.env.development.local`, then `make web` | dashboard only, no API |
 | Docker | `docker compose up --build` (or `make docker-up`) | dashboard http://localhost:8080 (nginx proxies `/api`), API http://localhost:8000 |
-| Public | dashboard on Vercel (`VITE_API_BASE` = the API origin), API on a Hugging Face Docker Space; see `deployment.md` | `https://<project>.vercel.app` |
+| Public | dashboard on Vercel (`VITE_API_BASE` = the API origin), API on a free Render web service (`render.yaml`); see `deployment.md` | `https://<project>.vercel.app` |
 
 **Docker images.**
 
