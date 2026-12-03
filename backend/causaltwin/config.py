@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     # Directory with the published evaluation reports (default: <repo>/evaluation).
     evaluation_dir: str = ""
 
+    # Learned-model cache for live sessions (default directory: <repo>/.cache).
+    cache_enabled: bool = True
+    cache_dir: str = ""
+    # Learn in the background at startup so the first session is fast: none|fast|full|both.
+    warmup: Literal["none", "fast", "full", "both"] = "none"
+
 
 @lru_cache
 def get_settings() -> Settings:

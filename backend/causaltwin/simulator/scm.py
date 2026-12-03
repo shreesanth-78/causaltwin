@@ -147,6 +147,25 @@ def _clip(x: np.ndarray, lo: float, hi: float = np.inf) -> np.ndarray:
     return np.clip(x, lo, hi)
 
 
+# Physical range of every variable: events are magnitudes in [0, 1], the outage is 0/1, and
+# metrics use the same bounds the equations below clip to.
+DOMAINS: dict[str, tuple[float, float]] = {
+    "traffic_spike": (0.0, 1.0),
+    "deploy": (0.0, 1.0),
+    "config_push": (0.0, 1.0),
+    "traffic_rps": (0.0, np.inf),
+    "cpu_util": (0.0, 100.0),
+    "memory_util": (0.0, 100.0),
+    "gc_pause_ms": (0.0, np.inf),
+    "cache_hit_rate": (0.0, 1.0),
+    "db_connections": (0.0, 100.0),
+    "db_latency_ms": (0.0, np.inf),
+    "api_latency_ms": (0.0, np.inf),
+    "error_rate": (0.0, 1.0),
+    "outage": (0.0, 1.0),
+}
+
+
 def _equation(
     name: str,
     t: int,
