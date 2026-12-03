@@ -185,3 +185,10 @@ def test_whatif_accepts_the_edges_of_a_domain(sid):
         client.post(f"/api/live/{sid}/whatif", json={"interventions": ok, "n_runs": 2}).status_code
         == 200
     )
+
+
+def test_cors_allows_the_dev_dashboard_and_rejects_unknown_origins():
+    ok = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
+    assert ok.headers["access-control-allow-origin"] == "http://localhost:5173"
+    bad = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in bad.headers

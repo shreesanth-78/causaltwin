@@ -27,15 +27,26 @@ RUN pip install --no-deps /tmp/src && rm -rf /tmp/src \
 
 COPY evaluation /app/evaluation
 
-RUN useradd --create-home --uid 10001 causaltwin \
+# UID 1000 matches hosts that run containers as that user (e.g. Hugging Face Spaces).
+RUN useradd --create-home --uid 1000 causaltwin \
     && mkdir -p /data/cache \
-    && chown causaltwin /data/cache
+    && chown causaltwin /data/cache \
+    && chmod 0777 /data/cache
 USER causaltwin
 
 # Reports and the learned-model cache live outside the installed package.
 ENV EVALUATION_DIR=/app/evaluation \
     CACHE_DIR=/data/cache \
     WARMUP=none
+
+# Learn the live-session model at build time (full|fast|both|none) so a fresh container
+# serves sessions at once instead of learning on first use; the cache key includes a
+# fingerprint of the code, so a rebuilt image never reuses a stale model.
+ARG PREBUILD_MODEL=full
+RUN case "$PREBUILD_MODEL" in \
+      none) echo "no model prebuilt" ;; \
+      *) python -W ignore -c "import sys; from causaltwin.api import learned; t = learned.warm_up(sys.argv[1]); t and t.join(); print(learned.status())" "$PREBUILD_MODEL" ;; \
+    esac
 
 EXPOSE 8000
 
