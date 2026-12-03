@@ -6,7 +6,7 @@ import { banners, levers, whatIfPage as copy } from '../content'
 import { usePrefersReducedMotion } from '../hooks'
 import { BASELINE, EXOGENOUS, HORIZON_MIN, LEVER_IDS, PRESETS, RANGE, ZERO, predict, trajectory } from '../mock/whatif'
 import type { LeverId, Settings } from '../mock/whatif'
-import { navigate } from '../router'
+import { navigate, useRoute } from '../router'
 
 const pct = (p: number) => `${Math.round(p * 100)}%`
 const TWEEN_MS = 420
@@ -54,8 +54,21 @@ function useAnimatedSettings(initial: Settings) {
   return { settings, set, animateTo, animate: !reduced && !tweening }
 }
 
+/** Lever values passed in the URL (e.g. from Recommendation's Apply), clamped to range. */
+function settingsFromParams(params: URLSearchParams): Settings {
+  const out = { ...ZERO }
+  for (const id of LEVER_IDS) {
+    const raw = params.get(id)
+    if (raw === null || EXOGENOUS.includes(id)) continue
+    const v = Number(raw)
+    if (Number.isFinite(v)) out[id] = Math.max(RANGE.min, Math.min(RANGE.max, Math.round(v)))
+  }
+  return out
+}
+
 export default function WhatIf() {
-  const { settings, set, animateTo, animate } = useAnimatedSettings(ZERO)
+  const { params } = useRoute()
+  const { settings, set, animateTo, animate } = useAnimatedSettings(settingsFromParams(params))
   const result = predict(settings)
   const data = trajectory(settings)
   const isPreset = (s: Settings) => LEVER_IDS.every((id) => s[id] === settings[id])
