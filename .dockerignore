@@ -1,0 +1,8 @@
+# Build context for backend/Dockerfile is the repository root: send only what the image needs.
+*
+!backend/pyproject.toml
+!backend/README.md
+!backend/causaltwin/
+!evaluation/
+**/__pycache__
+**/*.py[cod]

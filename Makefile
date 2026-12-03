@@ -9,7 +9,7 @@ PY := $(CURDIR)/casualtwin/bin/python
 BOOTSTRAP_PY := python3.12
 endif
 
-.PHONY: help setup dev api web test lint eval eval-confidence eval-model
+.PHONY: help setup dev api web test lint eval eval-confidence eval-model docker-up docker-down
 
 help:
 	@echo "setup  - create venv 'casualtwin', install backend[dev] and frontend deps"
@@ -21,6 +21,8 @@ help:
 	@echo "eval   - run the Intervention Court (N=10 seeded incidents per scenario)"
 	@echo "eval-confidence - stability, refutation, interval coverage and drift report"
 	@echo "eval-model - discovery graph F1 and what-if accuracy report"
+	@echo "docker-up - build and run API + dashboard in Docker (http://localhost:8080)"
+	@echo "docker-down - stop the Docker stack (the model cache volume is kept)"
 
 setup:
 	$(BOOTSTRAP_PY) -m venv casualtwin
@@ -55,3 +57,9 @@ eval-confidence:
 
 eval-model:
 	cd backend && "$(PY)" -m causaltwin.model --out ../evaluation/model_report.json
+
+docker-up:
+	docker compose up --build
+
+docker-down:
+	docker compose down
