@@ -506,7 +506,7 @@ export const live = {
   background: 'Background incidents (about 4 per simulated day)',
   start: 'Start session',
   starting: 'Learning the causal twin…',
-  apiDown: 'The API is unreachable. Start it with make api, then try again.',
+  apiDown: 'The API is unreachable. Start it (make api, or docker compose up), then try again.',
   chip: (clock: string, regime: string, version: number) => `${clock} · ${regime} · graph v${version}`,
   baseRegime: 'base regime',
   newSession: 'New session',
@@ -614,7 +614,7 @@ export const insights = {
   results: {
     evaluatedEyebrow: 'Evaluation',
     evaluatedTitle: 'Evaluated benchmark',
-    offline: 'Start the API (make api) to load the evaluated metrics from evaluation/*.json.',
+    offline: 'Start the API (make api, or docker compose up) to load the evaluated metrics from evaluation/*.json.',
     missing: (files: string) => `Missing reports: ${files}`,
     placeholderTitle: 'Design scoreboard',
     sessionEyebrow: 'This session',
@@ -634,7 +634,7 @@ export const insights = {
 }
 
 export const errors = {
-  network: 'Cannot reach the API. Check that it is running (make api) and try again.',
+  network: 'Cannot reach the API. Check that it is running (make api, or docker compose up) and try again.',
   timeout: (s: number) => `The API did not answer within ${s} s. It may still be busy; try again.`,
   http: (status: number) => `The API returned an error (HTTP ${status}).`,
   sessionGone: 'This session is no longer on the server (the API restarted or dropped it). Start a new session.',

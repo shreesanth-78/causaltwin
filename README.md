@@ -125,8 +125,24 @@ seed; a live session also depends on when you click.
 | Python | 3.11 or 3.12 (`make setup` uses 3.12) |
 | Node.js | 22.12 or newer (for Vite and Vitest) |
 | GNU make | optional; plain commands are given below |
+| Docker | optional; replaces all of the above (Docker Desktop or Engine with Compose v2) |
 
 ### 2. Set up
+
+**Option A: Docker** (no Python or Node needed)
+
+```bash
+git clone https://github.com/shreesanth-78/causaltwin.git
+cd causaltwin
+docker compose up --build     # or: make docker-up
+```
+
+Open http://localhost:8080 (the API is also on http://localhost:8000). The API learns the
+live-session model in the background on first start (about a minute) and keeps it in a
+volume, so later starts are immediate. A mock-only dashboard image builds with
+`VITE_USE_MOCK=true docker compose build web`.
+
+**Option B: native**
 
 ```bash
 git clone https://github.com/shreesanth-78/causaltwin.git
@@ -203,10 +219,14 @@ not measurements). The header shows **API connected** only when `/api/health` re
 
 The same features are available over HTTP; browse http://127.0.0.1:8000/docs.
 
+**Startup time.** Learned models are cached on disk (`.cache/`, or a Docker volume), so only
+the very first session waits for learning. Set `WARMUP=full` in `.env` to learn in the
+background as soon as the API starts; the start card shows when the model is ready.
+
 ### 5. Run the tests and linters
 
 ```bash
-make test    # backend pytest (182 tests, about 2–3 min) and frontend Vitest (10 tests)
+make test    # backend pytest (201 tests, about 2–3 min) and frontend Vitest (18 tests)
 make lint    # ruff check + ruff format --check (backend) and oxlint (frontend)
 ```
 
@@ -314,7 +334,10 @@ All routes are under `/api`; interactive docs at http://127.0.0.1:8000/docs.
 - [docs/methodology.md](docs/methodology.md): simulator, discovery, structural model,
   recommendation, confidence and drift, live API and dashboard, grounded explanation.
 - [docs/evaluation.md](docs/evaluation.md): protocols and full results.
-- [docs/architecture.md](docs/architecture.md): module map.
+- [docs/architecture.md](docs/architecture.md): modules, session lifecycle, deployment and
+  configuration.
+- [docs/submission-checklist.md](docs/submission-checklist.md): challenge requirements mapped
+  to evidence.
 
 ## License
 

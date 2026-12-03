@@ -27,7 +27,7 @@ export default function SessionGate({ children }: { children: ReactNode }) {
       <h2 className="mt-2 text-2xl font-semibold text-slate-900">{copy.gateTitle}</h2>
       <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600">{copy.gateText}</p>
       <p className="mt-2 text-xs text-slate-400">{copy.gateTiming}</p>
-      {model && model.state !== 'idle' && (
+      {health === 'ok' && model && model.state !== 'idle' && (
         <p
           className={`mt-3 rounded-full border px-3 py-1 text-xs ${
             model.state === 'ready'

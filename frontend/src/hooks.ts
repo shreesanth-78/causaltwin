@@ -25,7 +25,10 @@ export function useApiHealth(pollMs = HEALTH_POLL_MS): { status: ApiHealth; mode
           if (!cancelled) setModels(body.models ?? null)
         }
       } catch {
-        if (!cancelled) setStatus('down')
+        if (!cancelled) {
+          setStatus('down')
+          setModels(null)
+        }
       }
     }
     void check()
