@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 
 from causaltwin.api import reports
 from causaltwin.api.main import app
-from causaltwin.explain.narrative import causal_paths, narrate
 
 client = TestClient(app)
 
@@ -95,6 +94,10 @@ def test_narrative_is_grounded_in_session_facts(sid):
     assert (
         judged["facts"]["court"]["verdicts"]["causal"]["verdict"] in judged["sections"][2]["text"]
     )
+    for n in (quiet, hot, judged):
+        assert n["grounding"]["grounded"], n["grounding"]
+        assert n["fallback_reason"] is None and n["requested_mode"] == "mock"
+    assert judged["grounding"]["numbers_checked"] >= 10
 
 
 def test_scoreboard_has_benchmark_and_session_results(sid):
@@ -115,30 +118,12 @@ def test_scoreboard_has_benchmark_and_session_results(sid):
     assert client.get("/api/scoreboard?sid=nope").status_code == 404
 
 
-def test_causal_paths_prefer_the_observed_mechanism():
-    edges = [("a", "outage"), ("a", "m1"), ("m1", "m2"), ("m2", "outage"), ("b", "m3")]
-    assert causal_paths(edges, ["a"]) == [["a", "outage"]]
-    assert causal_paths(edges, ["a"], via=["m1", "m2"]) == [["a", "m1", "m2", "outage"]]
-    assert causal_paths(edges, ["b"], via=["m3"]) == []
+def test_narrative_llm_mode_without_keys_falls_back(sid, monkeypatch):
+    from causaltwin.config import get_settings
 
-
-def test_narrate_all_clear_without_incidents():
-    metrics = {"api_latency_ms": 60.0}
-    out = narrate(
-        {
-            "time": 2000,
-            "regime": None,
-            "graph_version": 1,
-            "outage_now": False,
-            "outage_share_hour": 0.0,
-            "active_events": [],
-            "recent_events": [],
-            "metrics_now": metrics,
-            "metrics_normal": metrics,
-            "metrics_spread": {"api_latency_ms": 5.0},
-            "paths": [],
-            "drift": None,
-            "court": None,
-        }
-    )
-    assert out["severity"] == "ok" and out["headline"].startswith("All clear")
+    cfg = get_settings()
+    monkeypatch.setattr(cfg, "narration_mode", "llm")
+    monkeypatch.setattr(cfg, "llm_provider", "")
+    out = client.get(f"/api/live/{sid}/narrative").json()
+    assert out["requested_mode"] == "llm" and out["mode"] == "mock"
+    assert "not all set" in out["fallback_reason"] and out["grounding"]["grounded"]

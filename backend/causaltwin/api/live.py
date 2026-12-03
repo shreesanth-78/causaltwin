@@ -22,6 +22,7 @@ from causaltwin.api.reports import benchmark_edge_confidence, benchmark_scoreboa
 from causaltwin.api.store import BoundedStore
 from causaltwin.config import get_settings
 from causaltwin.discovery import DiscoveredGraph, benchmark_frame, discover, evaluate_graph
+from causaltwin.explain.facts import NarrativeFacts
 from causaltwin.ingest import CausalFrame
 from causaltwin.model import Intervention, StructuralModel
 from causaltwin.simulator import (
@@ -733,9 +734,12 @@ def _robust_spread(values: np.ndarray) -> float:
     return 1.4826 * mad if mad > 0 else float(values.std()) or 1e-9
 
 
-def narrative_facts(s: Session) -> dict[str, Any]:
+RECENT_EVENT_MIN = 120  # an event that ended this recently still frames the narrative
+
+
+def narrative_facts(s: Session) -> NarrativeFacts:
     """Everything the narrative may say, taken from the session (no model calls)."""
-    from causaltwin.explain.narrative import ABNORMAL_SD, causal_paths, deviation
+    from causaltwin.explain.facts import abnormal_metrics, causal_paths, clock
 
     t = s.now
     reference = pd.DataFrame(s.rows[:PREROLL])
@@ -744,16 +748,29 @@ def narrative_facts(s: Session) -> dict[str, Any]:
     now = {m: round(float(last[m].mean()), 4) for m in METRICS}
     normal = {m: round(float(reference[m].median()), 4) for m in METRICS}
     spread = {m: round(_robust_spread(reference[m].to_numpy(float)), 6) for m in METRICS}
-    abnormal = [m for m in METRICS if abs(deviation(now[m], normal[m], spread[m])) >= ABNORMAL_SD]
-    active = [e.to_dict() for e in s.sim.active_events()]
-    recent = [e.to_dict() for e in s.sim.events if e.end <= t and t - e.end <= 120 and e.start < t]
+    abnormal = abnormal_metrics(now, normal, spread)
+
+    def event_fact(e: Event) -> dict[str, Any]:
+        return e.to_dict() | {
+            "elapsed_min": max(0, t - e.start),
+            "remaining_min": max(0, e.end - t),
+            "ended_min_ago": max(0, t - e.end),
+        }
+
+    active = [event_fact(e) for e in s.sim.active_events()]
+    recent = [
+        event_fact(e)
+        for e in s.sim.events
+        if e.end <= t and t - e.end <= RECENT_EVENT_MIN and e.start < t
+    ]
     sources = sorted({e["kind"] for e in (active or recent)})
     court = None
     since = min((e["start"] for e in active + recent), default=None)
     if s.court and since is not None and s.court[-1]["time"] >= since:
-        court = s.court[-1] | {"clock": _clock(s.court[-1]["time"])}
+        court = s.court[-1] | {"clock": clock(s.court[-1]["time"])}
     return {
         "time": t,
+        "clock": clock(t),
         "regime": s.sim.regime,
         "graph_version": s.graph_version,
         "outage_now": bool(s.rows[-1]["outage"] > 0.5),
@@ -763,36 +780,34 @@ def narrative_facts(s: Session) -> dict[str, Any]:
         "metrics_now": now,
         "metrics_normal": normal,
         "metrics_spread": spread,
+        "abnormal": abnormal,
         "paths": causal_paths(sorted(s.graph.directed_summary()), sources, via=abnormal),
         "drift": s.last_drift,
         "court": court,
-    }
-
-
-def _clock(minute: int) -> str:
-    day, m = divmod(minute, 1440)
-    return f"Day {day + 1} {m // 60:02d}:{m % 60:02d}"
+    }  # type: ignore[return-value]
 
 
 @router.get("/live/{sid}/narrative")
 def live_narrative(sid: str) -> dict[str, Any]:
-    """Grounded incident narrative. ``mode`` says how the text was produced."""
-    from causaltwin.explain.narrative import narrate
+    """Grounded incident narrative; ``mode`` says how the text was produced and
+    ``grounding`` whether every number and variable in it traces back to ``facts``."""
+    from causaltwin.explain import explain
 
     s = _session(sid)
     with s.lock:
         facts = narrative_facts(s)
-    requested = get_settings().narration_mode
-    return {
-        "mode": "mock",
-        "requested_mode": requested,
-        "note": None
-        if requested == "mock"
-        else "LLM narration is not wired in yet; showing the grounded template.",
-        "time": facts["time"],
-        **narrate(facts),
-        "facts": facts,
-    }
+    cfg = get_settings()
+    return (
+        {"time": facts["time"]}
+        | explain(
+            facts,
+            mode=cfg.narration_mode,
+            provider=cfg.llm_provider,
+            api_key=cfg.llm_api_key,
+            model=cfg.llm_model,
+        )
+        | {"facts": facts}
+    )
 
 
 def session_scoreboard(s: Session) -> dict[str, Any]:
