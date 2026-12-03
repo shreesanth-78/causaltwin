@@ -9,7 +9,7 @@ PY := $(CURDIR)/casualtwin/bin/python
 BOOTSTRAP_PY := python3.12
 endif
 
-.PHONY: help setup dev api web test lint eval eval-confidence
+.PHONY: help setup dev api web test lint eval eval-confidence eval-model
 
 help:
 	@echo "setup  - create venv 'casualtwin', install backend[dev] and frontend deps"
@@ -20,6 +20,7 @@ help:
 	@echo "lint   - run ruff (backend) and oxlint (frontend)"
 	@echo "eval   - run the Intervention Court (N=10 seeded incidents per scenario)"
 	@echo "eval-confidence - stability, refutation, interval coverage and drift report"
+	@echo "eval-model - discovery graph F1 and what-if accuracy report"
 
 setup:
 	$(BOOTSTRAP_PY) -m venv casualtwin
@@ -50,3 +51,6 @@ eval:
 
 eval-confidence:
 	cd backend && "$(PY)" -m causaltwin.confidence --out ../evaluation/confidence_report.json
+
+eval-model:
+	cd backend && "$(PY)" -m causaltwin.model --out ../evaluation/model_report.json
