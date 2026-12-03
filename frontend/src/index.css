@@ -1,27 +1,91 @@
 @import 'tailwindcss';
 
-/* Dark theme for the causal graph (React Flow). */
-.ct-flow {
-  background: #020617;
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
-.ct-flow .react-flow__controls {
-  box-shadow: none;
+
+html {
+  background: #f8fafc;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
 }
-.ct-flow .react-flow__controls-button {
-  color: #cbd5e1;
-  background: #0f172a;
-  border-bottom: 1px solid #1e293b;
-  fill: #cbd5e1;
+
+/* The Problem diagram: CPU and outage levels moving together, or outage held high. */
+@keyframes ct-level-move {
+  from {
+    transform: scaleX(0.35);
+  }
+  to {
+    transform: scaleX(0.9);
+  }
 }
-.ct-flow .react-flow__controls-button:hover {
-  background: #1e293b;
+@keyframes ct-level-high {
+  from {
+    transform: scaleX(0.82);
+  }
+  to {
+    transform: scaleX(0.95);
+  }
 }
-.ct-flow .react-flow__node {
-  text-align: center;
+.ct-level-move {
+  animation: ct-level-move 550ms ease-in-out infinite alternate;
 }
-.ct-flow .react-flow__handle {
-  background: #475569;
-  border: none;
-  width: 5px;
-  height: 5px;
+.ct-level-high {
+  animation: ct-level-high 550ms ease-in-out infinite alternate;
+}
+
+/* Architecture: data packets moving between layers. */
+@keyframes ct-packet-down {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(52px);
+    opacity: 0;
+  }
+}
+@keyframes ct-packet-up {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-52px);
+    opacity: 0;
+  }
+}
+.ct-packet-down {
+  animation: ct-packet-down 550ms ease-in-out infinite;
+}
+.ct-packet-up {
+  animation: ct-packet-up 550ms ease-in-out infinite;
+  animation-direction: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-packet-down,
+  .ct-packet-up {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
