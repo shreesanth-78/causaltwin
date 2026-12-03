@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { live as liveCopy, shell } from '../content'
+import { insights as insightsCopy, live as liveCopy } from '../content'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 
@@ -36,9 +36,21 @@ export function CardHeader({
   )
 }
 
-/** Data-source label: "Simulated demo data" (mock layer) or "Live backend" (FastAPI session). */
-export function SimBadge({ live = false }: { live?: boolean }) {
-  if (live) {
+/** Data-source label: design placeholder (mock layer), live backend session, or evaluated report. */
+export function SimBadge({ live = false, kind }: { live?: boolean; kind?: 'placeholder' | 'live' | 'evaluated' }) {
+  const k = kind ?? (live ? 'live' : 'placeholder')
+  if (k === 'evaluated') {
+    return (
+      <span
+        title={insightsCopy.provenance.evaluatedHint}
+        className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-indigo-700"
+      >
+        <Icon name="check" className="h-3 w-3" />
+        {insightsCopy.provenance.evaluated}
+      </span>
+    )
+  }
+  if (k === 'live') {
     return (
       <span
         title={liveCopy.badgeHint}
@@ -51,11 +63,11 @@ export function SimBadge({ live = false }: { live?: boolean }) {
   }
   return (
     <span
-      title={shell.simulatedHint}
+      title={insightsCopy.provenance.placeholderHint}
       className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-slate-500"
     >
       <Icon name="database" className="h-3 w-3" />
-      {shell.simulated}
+      {insightsCopy.provenance.placeholder}
       <Icon name="info" className="h-3 w-3" />
     </span>
   )

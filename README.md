@@ -32,7 +32,8 @@ make web        # terminal 2: http://localhost:5173
 
 Other targets: `make test`, `make lint`, and `make eval`. `make eval` runs the Intervention
 Court and writes `evaluation/court_report.json` (≈ 3 min; deterministic). `make eval-confidence`
-writes `evaluation/confidence_report.json` (≈ 7 min).
+writes `evaluation/confidence_report.json` (≈ 7 min), and `make eval-model` writes
+`evaluation/model_report.json` (graph F1 and what-if accuracy, ≈ 1.5 min).
 
 ## Dashboard
 
@@ -66,16 +67,18 @@ Interactive docs at http://127.0.0.1:8000/docs once `make api` is running. Main 
 | `POST /drift` | drift monitor on a simulated stream (optional regime shift) with re-learning |
 | `POST /live/session`, `GET /live/{sid}`, `POST /live/{sid}/step`, `GET /live/{sid}/stream` (SSE) | live twin session: state, stepping, streaming |
 | `POST /live/{sid}/inject`, `/regime`, `/relearn`, `/whatif`, `/recommend` | incidents, regime shifts, re-learning, what-if and recommendations on the running cluster |
+| `GET /live/{sid}/narrative`, `POST /live/{sid}/refute` | grounded incident narrative (mode and grounding check) and on-demand DoWhy refutation of one edge |
+| `GET /scoreboard` | evaluated headline metrics with their source report, plus a session's live results |
 | `POST /recommend` | smallest fix at decision time (causal optimizer), optionally next to the naive XGBoost + SHAP baseline; ground-truth verdicts only when `judge: true` |
 
 ## Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `NARRATION_MODE` | `mock` | `mock` (offline) or `llm` for natural-language explanations |
-| `LLM_PROVIDER` | — | Provider name when `NARRATION_MODE=llm` |
-| `LLM_API_KEY` | — | API key for that provider |
-| `LLM_MODEL` | — | Model identifier |
+| `NARRATION_MODE` | `mock` | `mock` (offline, deterministic) or `llm` (rephrases the grounded text; falls back to `mock` if unset or not grounded) |
+| `LLM_PROVIDER` | — | Base URL of a chat-completions endpoint (`POST {url}/chat/completions`) |
+| `LLM_API_KEY` | — | Bearer key for that endpoint |
+| `LLM_MODEL` | — | Model name sent with each request |
 
 ## License
 

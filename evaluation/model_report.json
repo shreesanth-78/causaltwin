@@ -1,0 +1,358 @@
+{
+ "seed": 42,
+ "discovery": {
+  "method": "pcmciplus",
+  "f1": 0.7,
+  "precision": 0.6364,
+  "recall": 0.7778,
+  "shd": 12,
+  "orientation_accuracy": 1.0,
+  "n_edges": 22,
+  "missing": [
+   [
+    "cpu_util",
+    "api_latency_ms"
+   ],
+   [
+    "db_connections",
+    "error_rate"
+   ],
+   [
+    "traffic_rps",
+    "api_latency_ms"
+   ],
+   [
+    "traffic_rps",
+    "cache_hit_rate"
+   ]
+  ],
+  "extra": [
+   [
+    "api_latency_ms",
+    "traffic_spike"
+   ],
+   [
+    "cache_hit_rate",
+    "db_latency_ms"
+   ],
+   [
+    "config_push",
+    "db_connections"
+   ],
+   [
+    "config_push",
+    "db_latency_ms"
+   ],
+   [
+    "cpu_util",
+    "traffic_spike"
+   ],
+   [
+    "db_latency_ms",
+    "traffic_spike"
+   ],
+   [
+    "error_rate",
+    "traffic_spike"
+   ],
+   [
+    "outage",
+    "traffic_spike"
+   ]
+  ]
+ },
+ "whatif": {
+  "regressor": "gbm_linear",
+  "train_steps": 10080,
+  "n_runs": 50,
+  "n_correct": 11,
+  "n_cases": 14,
+  "mae_p_observed": 0.1706,
+  "mae_p_do": 0.3169,
+  "mae_effect": 0.334,
+  "direction_accuracy": 0.7857,
+  "mae_latency_ms": 30.24,
+  "cases": [
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "deploy": 0.0
+    },
+    "window": [
+     600,
+     780
+    ],
+    "truth_p_observed": 0.2677,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.4669,
+    "learned_p_do": 0.0128,
+    "latency_mae": 1.7618,
+    "truth_effect": 0.2677,
+    "learned_effect": 0.4541,
+    "abs_error_do": 0.0128,
+    "abs_error_effect": 0.1865,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "memory_util": 55.0
+    },
+    "window": [
+     600,
+     780
+    ],
+    "truth_p_observed": 0.2677,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.4669,
+    "learned_p_do": 0.0119,
+    "latency_mae": 12.6954,
+    "truth_effect": 0.2677,
+    "learned_effect": 0.455,
+    "abs_error_do": 0.0119,
+    "abs_error_effect": 0.1873,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "gc_pause_ms": 10.0
+    },
+    "window": [
+     600,
+     780
+    ],
+    "truth_p_observed": 0.2677,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.4669,
+    "learned_p_do": 0.0646,
+    "latency_mae": 12.1361,
+    "truth_effect": 0.2677,
+    "learned_effect": 0.4023,
+    "abs_error_do": 0.0646,
+    "abs_error_effect": 0.1346,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "cpu_util": 50.0
+    },
+    "window": [
+     600,
+     780
+    ],
+    "truth_p_observed": 0.2677,
+    "truth_p_do": 0.2554,
+    "learned_p_observed": 0.4669,
+    "learned_p_do": 0.4669,
+    "latency_mae": 30.0951,
+    "truth_effect": 0.0122,
+    "learned_effect": 0.0,
+    "abs_error_do": 0.2115,
+    "abs_error_effect": 0.0122,
+    "direction_correct": true
+   },
+   {
+    "scenario": "bad_deploy",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "window": [
+     600,
+     780
+    ],
+    "truth_p_observed": 0.2677,
+    "truth_p_do": 0.2942,
+    "learned_p_observed": 0.4669,
+    "learned_p_do": 0.6646,
+    "latency_mae": 33.1859,
+    "truth_effect": -0.0266,
+    "learned_effect": -0.1977,
+    "abs_error_do": 0.3703,
+    "abs_error_effect": 0.1711,
+    "direction_correct": true
+   },
+   {
+    "scenario": "config_push",
+    "interventions": {
+     "config_push": 0.0
+    },
+    "window": [
+     1100,
+     1180
+    ],
+    "truth_p_observed": 0.7232,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.6812,
+    "learned_p_do": 0.0128,
+    "latency_mae": 5.644,
+    "truth_effect": 0.7232,
+    "learned_effect": 0.6685,
+    "abs_error_do": 0.0128,
+    "abs_error_effect": 0.0548,
+    "direction_correct": true
+   },
+   {
+    "scenario": "config_push",
+    "interventions": {
+     "cache_hit_rate": 0.9
+    },
+    "window": [
+     1100,
+     1180
+    ],
+    "truth_p_observed": 0.7232,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.6812,
+    "learned_p_do": 0.1205,
+    "latency_mae": 13.2862,
+    "truth_effect": 0.7232,
+    "learned_effect": 0.5607,
+    "abs_error_do": 0.1205,
+    "abs_error_effect": 0.1625,
+    "direction_correct": true
+   },
+   {
+    "scenario": "config_push",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "window": [
+     1100,
+     1180
+    ],
+    "truth_p_observed": 0.7232,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.6812,
+    "learned_p_do": 0.8227,
+    "latency_mae": 1.1906,
+    "truth_effect": 0.7232,
+    "learned_effect": -0.1415,
+    "abs_error_do": 0.8227,
+    "abs_error_effect": 0.8647,
+    "direction_correct": false
+   },
+   {
+    "scenario": "traffic_spike",
+    "interventions": {
+     "traffic_spike": 0.0
+    },
+    "window": [
+     330,
+     390
+    ],
+    "truth_p_observed": 0.7343,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.395,
+    "learned_p_do": 0.013,
+    "latency_mae": 7.987,
+    "truth_effect": 0.7343,
+    "learned_effect": 0.382,
+    "abs_error_do": 0.013,
+    "abs_error_effect": 0.3524,
+    "direction_correct": true
+   },
+   {
+    "scenario": "traffic_spike",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "window": [
+     330,
+     390
+    ],
+    "truth_p_observed": 0.7343,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.395,
+    "learned_p_do": 0.8896,
+    "latency_mae": 80.5679,
+    "truth_effect": 0.7343,
+    "learned_effect": -0.4947,
+    "abs_error_do": 0.8896,
+    "abs_error_effect": 1.229,
+    "direction_correct": false
+   },
+   {
+    "scenario": "traffic_spike",
+    "interventions": {
+     "cpu_util": 50.0
+    },
+    "window": [
+     330,
+     390
+    ],
+    "truth_p_observed": 0.7343,
+    "truth_p_do": 0.7343,
+    "learned_p_observed": 0.395,
+    "learned_p_do": 0.395,
+    "latency_mae": 147.8083,
+    "truth_effect": 0.0,
+    "learned_effect": 0.0,
+    "abs_error_do": 0.3394,
+    "abs_error_effect": 0.0,
+    "direction_correct": true
+   },
+   {
+    "scenario": "compound",
+    "interventions": {
+     "config_push": 0.0
+    },
+    "window": [
+     900,
+     1000
+    ],
+    "truth_p_observed": 0.395,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.4775,
+    "learned_p_do": 0.2454,
+    "latency_mae": 14.8629,
+    "truth_effect": 0.395,
+    "learned_effect": 0.2321,
+    "abs_error_do": 0.2454,
+    "abs_error_effect": 0.1629,
+    "direction_correct": true
+   },
+   {
+    "scenario": "compound",
+    "interventions": {
+     "traffic_spike": 0.0
+    },
+    "window": [
+     900,
+     1000
+    ],
+    "truth_p_observed": 0.395,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.4775,
+    "learned_p_do": 0.4234,
+    "latency_mae": 60.989,
+    "truth_effect": 0.395,
+    "learned_effect": 0.0541,
+    "abs_error_do": 0.4234,
+    "abs_error_effect": 0.3409,
+    "direction_correct": true
+   },
+   {
+    "scenario": "compound",
+    "interventions": {
+     "db_connections": 60.0
+    },
+    "window": [
+     900,
+     1000
+    ],
+    "truth_p_observed": 0.395,
+    "truth_p_do": 0.0,
+    "learned_p_observed": 0.4775,
+    "learned_p_do": 0.8989,
+    "latency_mae": 1.1845,
+    "truth_effect": 0.395,
+    "learned_effect": -0.4215,
+    "abs_error_do": 0.8989,
+    "abs_error_effect": 0.8165,
+    "direction_correct": false
+   }
+  ]
+ }
+}

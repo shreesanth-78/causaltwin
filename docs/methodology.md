@@ -1156,3 +1156,125 @@ this order.
 - the catalogs were not re-loaded after a backend restart;
 - edges without evidence were reported as removed;
 - the change-point bug described in §5.4.
+
+## 7. Grounded explanation and scoreboard (Phase 7)
+
+The explanation layer turns what the twin already computed into plain language. It never
+decides anything: the causes come from the learned graph, the fix from the Intervention
+Court, and every number from the session.
+
+### 7.1 Narrative facts
+
+`explain/facts.py` defines `NarrativeFacts`, built by `api/live.py` from the session only (no
+model calls):
+
+| Fact | Content |
+|---|---|
+| `time`, `clock`, `regime`, `graph_version` | the session's current minute and state |
+| `active_events`, `recent_events` | events with explicit `elapsed_min`, `remaining_min` and `ended_min_ago` (recent = ended within 120 min) |
+| `outage_now`, `outage_share_hour` | outage at the last minute and its share over the last 60 minutes |
+| `metrics_now`, `metrics_normal`, `metrics_spread` | mean of the last 5 minutes, and the median and robust spread (1.4826 × MAD) of the 1440-minute quiet pre-roll |
+| `abnormal` | metrics whose robust deviation is at least 3, most deviant first |
+| `paths` | one learned path from each incident event to `outage`, preferring the longest one through off-normal metrics (so the story follows the observed mechanism) |
+| `drift` | the last drift scan |
+| `court` | the last court result, only if it ran after the incident started |
+
+Derived quantities (elapsed minutes, deviations) are computed when the facts are built, so a
+narrative never does arithmetic of its own.
+
+### 7.2 Mock narrative (default)
+
+`explain/narrative.py` fills fixed templates from the facts: a headline, a severity
+(`critical` when in outage or at least 20 % of the last hour was down, `warning` for an
+active event, recent outage or off-normal metric, else `ok`) and four sections: *What is
+happening*, *Why (learned causal path)*, *Recommended fix* and *Model health*. It is
+deterministic and needs no keys; it is what `NARRATION_MODE=mock` returns.
+
+### 7.3 Grounding check
+
+`explain/grounding.py` checks any narrative text against its facts:
+
+- **Numbers.** Every number must equal a numeric fact, or a number written inside a fact
+  string such as the court action, at the precision it is written (`16.2` matches 0.162 as a
+  percentage within ±0.05). Clock times must equal a clock in the facts, and `vN` the graph
+  version.
+- **Variables.** Every variable or event name must be one the facts refer to: an event that
+  happened, a node on a causal path, an off-normal metric, a changed mechanism, or a name in a
+  court action.
+
+The endpoint returns the result as `grounding: {grounded, numbers_checked,
+unsupported_numbers, unsupported_terms}`. Tests check that the mock narrative is grounded in
+every state (quiet, incident, after the court, recovered) and that invented numbers, clocks,
+versions and variables are flagged.
+
+### 7.4 Optional LLM rephrasing
+
+With `NARRATION_MODE=llm` and `LLM_PROVIDER`, `LLM_API_KEY` and `LLM_MODEL` all set,
+`explain/llm.py` sends the facts and the mock draft to a chat-completions endpoint
+(`POST {LLM_PROVIDER}/chat/completions`, standard library only, temperature 0) with an
+instruction to rephrase without adding numbers, causes, variables or recommendations.
+
+The reply is used only if it keeps the same section titles and passes the grounding check.
+Otherwise, or if the call fails, the response is the mock text with `mode: "mock"` and a
+`fallback_reason`. So the LLM can change wording but never the facts, and the system works
+identically with no key.
+
+### 7.5 On-demand refutation and the edge inspector
+
+`POST /live/{sid}/refute` runs the DoWhy refuters of §5.3 on one directed edge of the current
+graph, on the data that graph was learned from (the discovery frame for graph v1, the data
+since the last re-learn otherwise). It runs outside the session lock and is cached per graph
+version and edge.
+
+Every edge in the graph view carries:
+
+- `confidence` and `confidence_basis`: the bootstrap band from `confidence_report.json` when
+  the session is a full seed-42 session on graph v1 (the graph that report covers), otherwise
+  the window support of the edge;
+- `refutation`: the live result if one was run, else the report's verdict for that edge;
+- `in_truth`: whether the edge is in the ground truth of the current regime.
+
+The dashboard's edge inspector shows these, runs a refutation on demand, and marks whether
+the edge lies on the causal path the narrative explains.
+
+### 7.6 Scoreboard and provenance
+
+`GET /scoreboard` returns headline metrics read only from the evaluation reports, each with
+the file and field it came from, plus the session's live tallies when `sid` is given. A
+missing report is listed under `missing`; its metrics are left out rather than replaced.
+
+| Metric | Value | Source |
+|---|---|---|
+| Graph F1 | 0.70 | `model_report.json` · `discovery.f1` |
+| What-if direction accuracy | 0.79 (11/14) | `model_report.json` · `whatif.direction_accuracy` |
+| Prevention, causal vs naive | 100 % vs 61 % | `court_report.json` · `overall.*.prevention_rate` |
+| Incidents | 36 / 40 evaluated, 4 `no_incident` | `court_report.json` · `evaluated_incidents` |
+| Drift detected | 4 / 4, 0 false alarms | `confidence_report.json` · `drift.detected` |
+| Graph F1 after a regime shift | 0.65 → 0.76 | `confidence_report.json` · `drift.mean_*_f1_after` |
+
+`model_report.json` is new: `make eval-model` (`python -m causaltwin.model`) reproduces the
+§2.6 graph score and the §3.6 what-if comparison with the same settings.
+
+The dashboard labels every figure with its provenance: **Evaluated** (a report), **Live
+backend** (the running session) or **Simulated · design placeholder** (the mock layer, whose
+numbers come from the dashboard design and are not measurements). See `evaluation.md`.
+
+### 7.7 API additions
+
+| Method & path | Body / query | Returns |
+|---|---|---|
+| `GET /live/{sid}/narrative` | | `mode`, `requested_mode`, `fallback_reason`, `headline`, `severity`, `sections`, `grounding`, `facts` |
+| `POST /live/{sid}/refute` | `source`, `target`, `num_simulations` | DoWhy verdict, estimate and refuter results for that edge; 404 if it is not a directed edge of the current graph |
+| `GET /scoreboard` | `sid` (optional) | `benchmark: {metrics[], missing[], court, confidence}`, `session` |
+
+### 7.8 Verification
+
+- **Backend:** `tests/test_explain.py` (facts helpers, deterministic grounded narrative,
+  grounding failures, LLM rephrasing with a fake transport: accepted, rejected for invented
+  numbers, changed sections, provider errors, no configuration) and `tests/test_insights.py`
+  (endpoints, provenance of every scoreboard metric, report-less fallback).
+- **Frontend:** Vitest tests for the insight labels and the mock data layer.
+- **Browser, live mode, full model:** a config-push incident, then the court (causal "grow
+  the DB pool" judged prevented, 43 % → 0 %; naive "scale out the API tier" a trap), then a
+  narrative with 29 numbers traced to the facts, then refutations from the Results table and
+  the edge inspector. No console errors.

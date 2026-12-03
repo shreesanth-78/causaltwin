@@ -7,13 +7,17 @@ import type { RefObject } from 'react'
 import { Icon } from '../components/icons'
 import { Banner, Button, Card, CardHeader, SimBadge } from '../components/ui'
 import { USE_MOCK } from '../config'
-import { banners, graphPage as copy, live as liveCopy, nodeLabels } from '../content'
+import { banners, graphPage as copy, insights as insightsCopy, live as liveCopy, nodeLabels } from '../content'
 import { LABELS } from '../format'
+import { api } from '../api'
+import EdgeInspector from '../components/EdgeInspector'
+import type { InspectorData } from '../components/EdgeInspector'
+import { confidenceLabel, edgeOnPaths, refutationSummary } from '../insights'
 import { useLiveSession } from '../live/context'
 import SessionGate from '../live/SessionGate'
 import { EDGES, NODES, stabilityTier } from '../mock/graph'
 import type { MockEdge, NodeRole, Truth } from '../mock/graph'
-import type { GraphEdge } from '../types'
+import type { EdgeRefutation, GraphEdge, NarrativeResult } from '../types'
 
 /** Layered layout: confounder top-left, deploy window bottom-left, the causal chain between. */
 const COL = 250
@@ -129,7 +133,24 @@ function MockGraph() {
     data: { label: nodeLabels[n.id], role: n.role, confounder: n.confounder, highlight: injected !== 'regime' && sources.includes(n.id) },
     draggable: false,
   }))
-  const edges = EDGES.map((e) => edgeFor(e, overlay, sources.includes(e.source)))
+  const [selected, setSelected] = useState<string | null>(null)
+  const edges = EDGES.map((e) => {
+    const edge = edgeFor(e, overlay, sources.includes(e.source))
+    return edge.id === selected ? { ...edge, selected: true, style: { ...edge.style, filter: 'drop-shadow(0 0 3px #f59e0b)' } } : edge
+  })
+  const pick = EDGES.find((e) => `${e.source}-${e.target}` === selected)
+  const inspector: InspectorData | null = pick
+    ? {
+        title: `${nodeLabels[pick.source]} → ${nodeLabels[pick.target]}`,
+        lag: `${pick.lagSeconds}s`,
+        confidence: confidenceLabel({ confidence: stabilityTier(pick.stability), confidence_basis: 'bootstrap', stability: pick.stability, support: pick.stability }),
+        inTruth: overlay ? pick.truth === 'correct' : undefined,
+        refutation:
+          pick.refutation === 'passed'
+            ? { label: insightsCopy.refutation.robust, detail: insightsCopy.provenance.placeholder, tone: 'good' }
+            : { label: insightsCopy.refutation.inconclusive, detail: insightsCopy.provenance.placeholder, tone: 'warn' },
+      }
+    : null
 
   const inject = (kind: Injection) => {
     setInjected(kind)
@@ -153,7 +174,7 @@ function MockGraph() {
             </>
           }
         />
-        <div ref={box} className="mt-5 h-[480px] overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+        <div ref={box} className="relative mt-5 h-[480px] overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -163,11 +184,18 @@ function MockGraph() {
             nodesConnectable={false}
             minZoom={0.4}
             maxZoom={1.8}
+            onEdgeClick={(_, edge) => setSelected(edge.id)}
+            onPaneClick={() => setSelected(null)}
           >
             <Background gap={22} color="#cbd5e1" />
             <Controls showInteractive={false} position="top-right" />
             <AutoFit container={box} />
           </ReactFlow>
+          {inspector ? (
+            <EdgeInspector data={inspector} onClose={() => setSelected(null)} />
+          ) : (
+            <span className="pointer-events-none absolute bottom-3 left-3 text-[11px] text-slate-400">{insightsCopy.inspector.hint}</span>
+          )}
         </div>
         <div className="mt-4 grid gap-4 text-xs text-slate-600 lg:grid-cols-[1.4fr_1fr_1fr]">
           <div>
@@ -287,9 +315,63 @@ function LiveGraphView() {
     data: { label: LABELS[n.id] ?? n.id, role: n.role, highlight: changed.has(n.id) },
     draggable: false,
   }))
-  const edges = (graph?.edges ?? []).map(liveEdge)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [refuted, setRefuted] = useState<Record<string, EdgeRefutation>>({})
+  const [running, setRunning] = useState(false)
+  const [inspectError, setInspectError] = useState<string | null>(null)
+  const [story, setStory] = useState<NarrativeResult | null>(null)
+
+  const edges = (graph?.edges ?? []).map((e) => {
+    const edge = liveEdge(e)
+    return edge.id === selected ? { ...edge, selected: true, style: { ...edge.style, filter: 'drop-shadow(0 0 3px #f59e0b)' } } : edge
+  })
   const counts = { added: 0, removed: 0, retained: 0 }
   for (const e of graph?.edges ?? []) if (e.status !== 'kept') counts[e.status] += 1
+
+  const version = graph?.version ?? 1
+  const pick = (graph?.edges ?? []).find((e) => `${e.source}-${e.target}` === selected)
+  const pickKey = pick ? `${version}:${pick.source}-${pick.target}` : ''
+  const refutation = pick ? (refuted[pickKey] ?? pick.refutation ?? null) : null
+  const summary = refutationSummary(refutation)
+  const lagged = pick ? pick.lags.filter((l) => l > 0) : []
+  const inspector: InspectorData | null = pick
+    ? {
+        title: `${LABELS[pick.source] ?? pick.source} → ${LABELS[pick.target] ?? pick.target}`,
+        lag: lagged.length ? `${lagged.join(', ')} min` : '0 min',
+        confidence: confidenceLabel(pick),
+        inTruth: pick.in_truth,
+        refutation: summary,
+        tests: refutation?.tests,
+        estimate: refutation?.estimate,
+        onPath: story ? edgeOnPaths(pick.source, pick.target, story.facts.paths) : null,
+        why: story?.sections.find((s) => s.title.startsWith('Why'))?.text,
+      }
+    : null
+
+  const select = (id: string | null) => {
+    setSelected(id)
+    setInspectError(null)
+    if (id && header) {
+      api
+        .narrative(header.id)
+        .then(setStory)
+        .catch(() => setStory(null))
+    }
+  }
+
+  const runRefutation = async () => {
+    if (!pick || !header) return
+    setRunning(true)
+    setInspectError(null)
+    try {
+      const r = await api.refute(header.id, pick.source, pick.target)
+      setRefuted((prev) => ({ ...prev, [pickKey]: r }))
+    } catch (e) {
+      setInspectError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setRunning(false)
+    }
+  }
 
   return (
     <>
@@ -304,12 +386,34 @@ function LiveGraphView() {
             </>
           }
         />
-        <div ref={box} className="mt-5 h-[480px] overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-          <ReactFlow nodes={nodes} edges={edges} nodeTypes={NODE_TYPES} fitView fitViewOptions={{ padding: 0.12 }} nodesConnectable={false} minZoom={0.3} maxZoom={1.8}>
+        <div ref={box} className="relative mt-5 h-[480px] overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={NODE_TYPES}
+            fitView
+            fitViewOptions={{ padding: 0.12 }}
+            nodesConnectable={false}
+            minZoom={0.3}
+            maxZoom={1.8}
+            onEdgeClick={(_, edge) => select(edge.id)}
+            onPaneClick={() => select(null)}
+          >
             <Background gap={22} color="#cbd5e1" />
             <Controls showInteractive={false} position="top-right" />
             <AutoFit container={box} />
           </ReactFlow>
+          {inspector ? (
+            <EdgeInspector
+              data={inspector}
+              onClose={() => select(null)}
+              onRun={pick?.kind === 'directed' && pick.status !== 'removed' ? () => void runRefutation() : undefined}
+              running={running}
+              error={inspectError}
+            />
+          ) : (
+            <span className="pointer-events-none absolute bottom-3 left-3 text-[11px] text-slate-400">{insightsCopy.inspector.hint}</span>
+          )}
         </div>
         <div className="mt-4 grid gap-4 text-xs text-slate-600 lg:grid-cols-[1.4fr_1fr]">
           <div>

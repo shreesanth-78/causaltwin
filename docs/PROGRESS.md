@@ -8,8 +8,8 @@
 | 3 | Learned structural model, `do()` what-if, graph fusion | ✅ Complete (2026-12-02): what-if direction accuracy 0.79 | PR #4, `phase-3-complete`. **Initial API routes** (scenarios, truth graph, discovery, stability, fusion, model, what-if) were delivered here |
 | 4 | Recommendation engine and the Correlation Trap | ✅ Complete (2026-12-02): prevented 100 % vs naive 61 % | PR #5, `phase-4-complete` (`POST /recommend`, `make eval`); decision-time isolation, incident counts and faster court in the Phase 4 cleanup PR |
 | 5 | Confidence & Drift | ✅ Complete (2026-12-02): drift 4/4 detected, 0 false alarms | PR #7, `phase-5-complete` |
-| 6 | Streaming API & Dashboard | ✅ Complete (2026-12-02): live twin + dashboard, verified end to end | PR #8, `phase-6-complete` (`/api/live/*` REST + SSE, React dashboard) |
-| 7 | Grounded Explanation & Scoreboard | Not started | |
+| 6 | Streaming API & Dashboard | ✅ Complete (2026-12-02): live twin + dashboard, verified end to end | PR #8, `phase-6-complete` (`/api/live/*` REST + SSE, React dashboard); multi-page dashboard rebuilt from the design (PR #9) and live backend mode (PR #10) |
+| 7 | Grounded Explanation & Scoreboard | ✅ Complete (2026-12-03): narrative grounded in session facts, scoreboard metrics with report provenance | PR #11, `phase-7-complete` (`/live/{sid}/narrative`, `/live/{sid}/refute`, `/scoreboard`, `make eval-model`) |
 | 8 | Hardening, Docs & Deploy | Not started | Docker lands here |
 | 9 | Demo & Submission | Not started | |
 
@@ -142,6 +142,24 @@
 - [x] Fixed `refine_change_point` for shifts at the reference boundary (§5.4);
       `confidence_report.json` regenerated (unchanged)
 - [x] CI green on PR, merged, tagged `phase-6-complete`
+
+## Phase 7 checklist
+
+- [x] Integrated the stashed narrative / scoreboard / refutation work into the Phase 7 branch
+- [x] `explain/`: typed narrative facts, deterministic mock narrative, grounding check
+      (numbers and variables must trace to the facts), optional LLM rephrasing through the
+      generic `LLM_*` settings with fallback to the mock text (methodology §7.1–7.4)
+- [x] `POST /live/{sid}/refute` on demand; graph edges carry confidence, refutation and
+      ground-truth membership (§7.5)
+- [x] `make eval-model` writes `evaluation/model_report.json` (graph F1 0.70, what-if
+      direction accuracy 0.79)
+- [x] `GET /scoreboard`: evaluated metrics with report provenance, session tallies (§7.6)
+- [x] Dashboard: evaluated benchmark, grounded narrative with mode and grounding badges,
+      refutation table, click-to-inspect edge panel; figures labelled Evaluated / Live
+      backend / design placeholder
+- [x] Tests: backend (`test_explain.py`, `test_insights.py`) and frontend (Vitest, run in CI)
+- [x] Docs: methodology §7, evaluation (model report, provenance), README
+- [x] CI green on PR, merged, tagged `phase-7-complete`
 
 ## Notes
 
