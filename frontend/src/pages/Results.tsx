@@ -1,9 +1,12 @@
 import { Icon } from '../components/icons'
 import { Banner, Card, CardHeader, SimBadge } from '../components/ui'
-import { banners, resultsPage as copy } from '../content'
+import { banners, nodeLabels, resultsPage as copy } from '../content'
 import { narrative, scoreboard } from '../mock'
+import { EDGES, stabilityTier } from '../mock/graph'
 
 const pct = (p: number) => `${Math.round(p * 100)}%`
+const TIER_BAR = { high: 'bg-indigo-500', medium: 'bg-sky-400', low: 'bg-amber-400' }
+const TIER_PILL = { high: 'bg-indigo-50 text-indigo-700', medium: 'bg-sky-50 text-sky-700', low: 'bg-amber-50 text-amber-700' }
 
 export default function Results() {
   const metrics: { label: string; value: string; color: string }[] = [
@@ -64,6 +67,47 @@ export default function Results() {
           </div>
         </Card>
       </div>
+      <Card className="p-6">
+        <CardHeader eyebrow={copy.edgesEyebrow} title={copy.edgesTitle} right={<SimBadge />} />
+        <table className="mt-4 w-full text-left text-sm">
+          <thead className="text-[11px] uppercase tracking-wider text-slate-400">
+            <tr className="border-b border-slate-100">
+              <th className="py-2 font-medium">{copy.edgeCols.edge}</th>
+              <th className="py-2 font-medium">{copy.edgeCols.lag}</th>
+              <th className="w-[34%] py-2 font-medium">{copy.edgeCols.stability}</th>
+              <th className="py-2 font-medium">{copy.edgeCols.tier}</th>
+              <th className="py-2 font-medium">{copy.edgeCols.refutation}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {EDGES.map((e) => {
+              const tier = stabilityTier(e.stability)
+              return (
+                <tr key={`${e.source}-${e.target}`} className="border-b border-slate-50 last:border-0">
+                  <td className="py-2 text-slate-800">
+                    {nodeLabels[e.source]} <span className="text-slate-400">→</span> {nodeLabels[e.target]}
+                  </td>
+                  <td className="py-2 font-mono tabular-nums text-slate-600">{e.lagSeconds}s</td>
+                  <td className="py-2">
+                    <div className="flex items-center gap-3">
+                      <div className="h-1.5 flex-1 rounded-full bg-slate-100">
+                        <div className={`h-1.5 rounded-full ${TIER_BAR[tier]}`} style={{ width: pct(e.stability) }} />
+                      </div>
+                      <span className="w-10 text-right font-mono text-xs tabular-nums text-slate-600">{pct(e.stability)}</span>
+                    </div>
+                  </td>
+                  <td className="py-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${TIER_PILL[tier]}`}>{copy.tiers[tier]}</span>
+                  </td>
+                  <td className="py-2">
+                    <span className={`text-xs ${e.refutation === 'passed' ? 'text-emerald-600' : 'text-amber-600'}`}>{copy.refutations[e.refutation]}</span>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </Card>
       <Card className="p-6">
         <CardHeader
           eyebrow={copy.narrativeEyebrow}

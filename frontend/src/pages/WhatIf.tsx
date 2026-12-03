@@ -108,7 +108,7 @@ export default function WhatIf() {
           })}
         </div>
         <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-          <div className="space-y-5">
+          <div className="space-y-7 pt-2">
             {LEVER_IDS.map((id) => {
               const exogenous = EXOGENOUS.includes(id)
               return (
@@ -148,7 +148,7 @@ export default function WhatIf() {
               </div>
               <div className="text-xs tabular-nums text-slate-500">{copy.from(pct(BASELINE.risk), pct(result.ci[0]), pct(result.ci[1]))}</div>
             </div>
-            <div className="mt-2 h-[260px]">
+            <div className="mt-2 h-[280px]">
               <ResponsiveContainer>
                 <ComposedChart data={data} margin={{ top: 16, right: 12, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke="#e2e8f0" vertical={false} />

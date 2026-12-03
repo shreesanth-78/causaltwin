@@ -27,7 +27,7 @@ function List({ title, rows }: { title: string; rows: { id: string; page: PageId
               <a
                 href={href(row.page)}
                 title={copy.open(PAGE_LABEL[row.page])}
-                className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm transition-all duration-200 hover:border-indigo-200 hover:bg-white hover:shadow-sm"
+                className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-4 text-sm transition-all duration-200 hover:border-indigo-200 hover:bg-white hover:shadow-sm"
               >
                 <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${s.dot}`}>
                   <Icon name={s.icon} className="h-3.5 w-3.5" />
@@ -48,9 +48,27 @@ function List({ title, rows }: { title: string; rows: { id: string; page: PageId
 }
 
 export default function Requirements() {
+  const all = [...REQUIREMENTS.official, ...REQUIREMENTS.outputs]
+  const statuses = Object.keys(STATUS) as RequirementStatus[]
   return (
     <>
       <Banner {...banners.requirements} />
+      <div className="grid gap-4 md:grid-cols-3" aria-label={copy.summaryTitle}>
+        {statuses.map((s) => (
+          <Card key={s} className="flex items-center gap-4 p-4">
+            <span className={`grid h-10 w-10 place-items-center rounded-xl ${STATUS[s].dot}`}>
+              <Icon name={STATUS[s].icon} className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="text-2xl font-semibold tabular-nums text-slate-900">
+                {all.filter((r) => r.status === s).length}
+                <span className="text-sm font-normal text-slate-400"> / {all.length}</span>
+              </div>
+              <div className="text-xs text-slate-500">{copy.status[s]}</div>
+            </div>
+          </Card>
+        ))}
+      </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <List title={copy.officialTitle} rows={REQUIREMENTS.official} />
         <List title={copy.outputsTitle} rows={REQUIREMENTS.outputs} />

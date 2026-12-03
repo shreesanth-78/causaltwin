@@ -139,7 +139,7 @@ export default function Telemetry() {
         />
         <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_200px]">
           <div>
-            <div className="h-[340px]">
+            <div className="h-[420px]">
               <ResponsiveContainer>
                 <ComposedChart data={points} margin={{ top: 22, right: 16, bottom: 0, left: 0 }}>
                   <defs>

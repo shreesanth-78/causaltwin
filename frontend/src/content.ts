@@ -23,19 +23,29 @@ export const brand = {
 
 export const nav: { group: string; items: { id: PageId; label: string }[] }[] = [
   {
-    group: 'Workspace',
+    group: 'Demo',
     items: [
       { id: 'overview', label: 'Overview' },
-      { id: 'problem', label: 'The Problem' },
-      { id: 'how', label: 'How It Works' },
       { id: 'graph', label: 'Causal Graph' },
       { id: 'telemetry', label: 'Live Telemetry' },
       { id: 'what-if', label: 'What-If' },
       { id: 'recommendation', label: 'Recommendation' },
       { id: 'results', label: 'Confidence & Results' },
-      { id: 'requirements', label: 'Requirements' },
+    ],
+  },
+  {
+    group: 'Learn',
+    items: [
+      { id: 'problem', label: 'The Problem' },
+      { id: 'how', label: 'How It Works' },
       { id: 'architecture', label: 'Architecture' },
       { id: 'methods', label: 'Methods & Limits' },
+    ],
+  },
+  {
+    group: 'Project',
+    items: [
+      { id: 'requirements', label: 'Requirements' },
       { id: 'roadmap', label: 'Roadmap' },
     ],
   },
@@ -153,6 +163,34 @@ export const landing = {
   ctaNote: 'Live digital twin · No setup required',
   steps: ['Observe', 'Explain', 'Intervene'],
   orbit: { core: 'Causal core', services: 'Services', database: 'Database', signals: 'Signals', causality: 'Causality' },
+  stats: {
+    incidents: 'Incidents replayed in the Intervention Court',
+    success: 'Intervention success: causal vs naive',
+    f1: 'Graph F1 against the hidden ground truth',
+  },
+  teaserEyebrow: 'The correlation trap',
+  teaserTitle: 'CPU predicts the outage. Cutting CPU does not prevent it.',
+  teaserText:
+    'Traffic drives both CPU and the outage, so the two move together. A predictive model picks CPU as the fix; CausalTwin traces the outage to the database pool instead.',
+  teaserNaive: (action: string, risk: string) => `${action} → ${risk} risk`,
+  teaserCausal: (action: string, risk: string) => `${action} → ${risk} risk`,
+  teaserCta: 'See the trap',
+  featuresEyebrow: 'What you can do',
+  featuresTitle: 'One workspace from signal to fix',
+  features: [
+    { page: 'graph', title: 'Dynamic causal graph', text: 'Lagged causes with bootstrap stability on every edge.' },
+    { page: 'telemetry', title: 'Live telemetry', text: 'Streaming signals with incidents, thresholds and outage zones.' },
+    { page: 'what-if', title: 'What-if simulator', text: 'Set do(X = x) and see the risk change with its uncertainty.' },
+    { page: 'recommendation', title: 'Smallest effective fix', text: 'Cost-risk frontier and the cheapest action that meets the target.' },
+    { page: 'overview', title: 'Intervention Court', text: 'The causal fix and the naive fix, replayed on the same incidents.' },
+    { page: 'results', title: 'Confidence & narrative', text: 'Refutation checks, a scoreboard and a plain-language summary.' },
+  ] as { page: PageId; title: string; text: string }[],
+  simulated: 'All figures are simulated demo data.',
+  footer: "SNH'26 - AI Track - SNH-AI-01 CausalTwin",
+  builtBy: (name: string) => `Built by ${name}`,
+  github: 'GitHub',
+  video: 'Demo video',
+  linkPending: 'link to be added',
 }
 
 export const overview = {
@@ -204,6 +242,12 @@ export const problem = {
   nodes: { traffic: 'Traffic', cpu: 'CPU', outage: 'Outage' },
   levels: { moving: 'Moves with traffic', forced: 'Forced low', high: 'Still high' },
   cut: 'do(CPU)',
+  nextEyebrow: 'From intuition to evidence',
+  next: [
+    { page: 'overview', title: 'Intervention Court', text: 'Both fixes replayed on the same incidents.' },
+    { page: 'graph', title: 'Causal graph', text: 'Traffic flagged as the confounder.' },
+    { page: 'what-if', title: 'What-if', text: 'Try do(CPU) and do(DB pool) yourself.' },
+  ] as { page: PageId; title: string; text: string }[],
   trapTitle: 'Why predictive models fall into this trap',
   trap: [
     'They learn co-movement, not mechanism: CPU rises with outages because traffic drives both.',
@@ -217,6 +261,20 @@ export const problem = {
 }
 
 export const how = {
+  inputs: {
+    eyebrow: 'What goes in',
+    title: 'Telemetry and operational events',
+    items: ['Service metrics (traffic, CPU, latency)', 'Database and cache signals', 'Deploys and config pushes', 'Traffic spikes and incidents'],
+  },
+  outputs: {
+    eyebrow: 'What comes out',
+    title: 'An evaluated intervention',
+    items: ['A causal graph with edge stability', 'What-if risk with an uncertainty band', 'The smallest fix that meets the target', 'A plain-language incident narrative'],
+  },
+  mapEyebrow: 'In this demo',
+  mapTitle: 'Where to see each stage',
+  shownOn: 'Shown on',
+  stagePages: ['telemetry', 'graph', 'what-if', 'what-if', 'recommendation', 'results', 'overview'] as PageId[],
   stages: [
     { title: 'Ingest', text: 'Unify metrics and operational events.', code: 'telemetry + events → aligned timeline', detail: 'Timestamp alignment and lag windows' },
     { title: 'Discover', text: 'Find candidate time-lagged causes.', code: 'PCMCI+ on sliding windows', detail: 'Conditional-independence tests with event constraints' },
@@ -332,6 +390,11 @@ export const resultsPage = {
   scoreTitle: 'Scoreboard',
   incidents: (n: number) => `${n} incidents`,
   metrics: { f1: 'Graph F1', precision: 'Precision', recall: 'Recall', predError: 'Pred error', causalWin: 'Causal win', naiveWin: 'Naive win' },
+  edgesEyebrow: 'Edge confidence',
+  edgesTitle: 'Stability and refutation per learned edge',
+  edgeCols: { edge: 'Edge', lag: 'Lag', stability: 'Bootstrap stability', tier: 'Tier', refutation: 'Refutation' },
+  tiers: { high: 'High', medium: 'Medium', low: 'Low' },
+  refutations: { passed: 'Passed', inconclusive: 'Inconclusive' },
   narrativeEyebrow: 'Incident synthesis',
   narrativeTitle: 'What happened, and why',
   narrative:
@@ -368,6 +431,7 @@ export const requirementsPage = {
     planned: 'Planned',
   },
   open: (page: string) => `Open ${page}`,
+  summaryTitle: 'Coverage by status',
   legend: 'Status is set per requirement in config.ts.',
 }
 
@@ -409,6 +473,13 @@ export const methodsPage = {
       text: 'Each recommendation is replayed across {n} seeded incidents in a hidden simulator. Success means the intervention keeps outage risk below the target.',
     },
   ],
+  evidenceEyebrow: 'Where to look',
+  evidenceTitle: 'See each method in the demo',
+  evidence: [
+    { page: 'graph', title: 'Events on the causal graph', text: 'Deploy and traffic events anchor edge direction; inject one and watch the edges it touches.' },
+    { page: 'results', title: 'Stability per edge', text: 'The edge confidence table lists stability and refutation for every learned edge.' },
+    { page: 'overview', title: 'Success in the court', text: 'The Intervention Court replays both fixes and shows how outage risk responds.' },
+  ] as { page: PageId; title: string; text: string }[],
   limitsTitle: 'Honest limitations',
   limits: [
     'Unobserved confounders can still bias an edge.',

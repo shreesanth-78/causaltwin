@@ -82,13 +82,32 @@ export function Button({
   )
 }
 
+/** Clickable tile that opens another page. */
+export function LinkTile({ href, title, text, meta }: { href: string; title: string; text: string; meta?: string }) {
+  return (
+    <a
+      href={href}
+      className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+    >
+      {meta && <span className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-500">{meta}</span>}
+      <span className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-900">
+        {title}
+        <Icon name="arrowRight" className="h-3.5 w-3.5 shrink-0 text-slate-300 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+      </span>
+      <span className="mt-1 text-xs leading-relaxed text-slate-500">{text}</span>
+    </a>
+  )
+}
+
 export function Banner({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle: string }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-teal-400 px-6 py-7 text-white shadow-lg shadow-indigo-500/10">
-      <Eyebrow className="text-white/85">{eyebrow}</Eyebrow>
-      <h1 className="mt-2 text-[26px] font-bold tracking-tight">{title}</h1>
-      <p className="mt-2 text-sm text-white/85">{subtitle}</p>
-      <span className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-full border border-white/40 bg-white/10">
+    <div className="flex min-h-20 items-center gap-6 overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-teal-400 px-6 py-3.5 text-white shadow-lg shadow-indigo-500/10">
+      <div className="shrink-0">
+        <Eyebrow className="text-white/80">{eyebrow}</Eyebrow>
+        <h1 className="mt-1 text-[22px] font-bold leading-tight tracking-tight">{title}</h1>
+      </div>
+      <p className="ml-auto max-w-xl text-right text-[13px] leading-snug text-white/85">{subtitle}</p>
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/40 bg-white/10" title={subtitle}>
         <Icon name="info" className="h-4 w-4" />
       </span>
     </div>

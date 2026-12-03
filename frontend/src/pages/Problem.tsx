@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { Icon } from '../components/icons'
-import { Banner, Card, CardHeader, Eyebrow } from '../components/ui'
+import { Banner, Card, CardHeader, Eyebrow, LinkTile } from '../components/ui'
 import { banners, problem } from '../content'
 import { usePrefersReducedMotion } from '../hooks'
+import { href } from '../router'
 
 type Mode = 'observe' | 'intervene'
 
@@ -241,6 +242,14 @@ export default function Problem() {
           </p>
         </Card>
       </div>
+      <Card className="p-5">
+        <Eyebrow>{problem.nextEyebrow}</Eyebrow>
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {problem.next.map((n) => (
+            <LinkTile key={n.title} href={href(n.page)} title={n.title} text={n.text} />
+          ))}
+        </div>
+      </Card>
     </>
   )
 }

@@ -47,8 +47,8 @@ function Sidebar({ active, onGuide }: { active: PageId; onGuide: () => void }) {
       </a>
       <nav className="flex-1 overflow-y-auto px-3 py-4">
         {nav.map((group) => (
-          <div key={group.group} className="mb-4">
-            <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">{group.group}</div>
+          <div key={group.group} className="mb-5">
+            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">{group.group}</div>
             {group.items.map((item) => {
               const isActive = item.id === active
               return (
@@ -56,8 +56,8 @@ function Sidebar({ active, onGuide }: { active: PageId; onGuide: () => void }) {
                   key={item.id}
                   href={href(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition-colors duration-200 ${
-                    isActive ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  className={`relative mb-0.5 flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-indigo-300 ${
+                    isActive ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:text-indigo-600'
                   }`}
                 >
                   {isActive && <span className="absolute -left-3 top-1.5 bottom-1.5 w-1 rounded-r bg-indigo-600" />}
@@ -170,7 +170,7 @@ export default function Shell({ active, children }: { active: PageId; children: 
       <Sidebar active={active} onGuide={startGuide} />
       <div className="pl-64">
         <Header onGuide={startGuide} />
-        <main className="space-y-6 px-8 py-8">{children}</main>
+        <main className="space-y-5 px-8 py-6">{children}</main>
       </div>
       {guiding && <GuideBar active={active} onExit={() => setGuiding(false)} />}
       <HelpButton />

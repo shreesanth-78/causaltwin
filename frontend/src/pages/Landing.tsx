@@ -1,8 +1,12 @@
 import { Icon } from '../components/icons'
 import type { IconName } from '../components/icons'
 import { Logo } from '../components/Shell'
-import { brand, landing } from '../content'
-import { navigate } from '../router'
+import { PROJECT } from '../config'
+import { brand, landing, overview } from '../content'
+import { court, scoreboard } from '../mock'
+import { href, navigate } from '../router'
+
+const pct = (p: number) => `${Math.round(p * 100)}%`
 
 function OrbitTile({ icon, label, color, className }: { icon: IconName; label: string; color: string; className: string }) {
   return (
@@ -85,6 +89,110 @@ export default function Landing() {
           <OrbitTile icon="graph" label={landing.orbit.causality} color="bg-emerald-500" className="bottom-24 right-10" />
         </div>
       </section>
+
+      <section className="relative mx-auto max-w-7xl px-10 pb-16">
+        <div className="grid gap-5 md:grid-cols-3">
+          {[
+            { value: String(court.incidents), label: landing.stats.incidents, tone: 'text-indigo-600' },
+            { value: `${pct(court.causal.successRate)} vs ${pct(court.naive.successRate)}`, label: landing.stats.success, tone: 'text-emerald-600' },
+            { value: scoreboard.graphF1.toFixed(2), label: landing.stats.f1, tone: 'text-sky-600' },
+          ].map((s) => (
+            <div key={s.label} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className={`text-4xl font-bold tabular-nums ${s.tone}`}>{s.value}</div>
+              <div className="mt-2 text-sm text-slate-500">{s.label}</div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-slate-400">{landing.simulated}</p>
+
+        <div className="mt-10 grid items-center gap-8 rounded-3xl border border-orange-100 bg-gradient-to-br from-orange-50 via-white to-emerald-50 p-8 lg:grid-cols-[1.2fr_1fr]">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-orange-500">{landing.teaserEyebrow}</div>
+            <h2 className="mt-3 text-3xl font-semibold leading-tight">{landing.teaserTitle}</h2>
+            <p className="mt-3 text-slate-600">{landing.teaserText}</p>
+            <a
+              href={href('problem')}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm transition-colors duration-200 hover:bg-slate-50"
+            >
+              {landing.teaserCta}
+              <Icon name="arrowRight" className="h-4 w-4" />
+            </a>
+          </div>
+          <div className="space-y-3">
+            {[
+              { label: landing.teaserNaive(overview.naiveAction(court.naive.change), pct(court.naive.risk)), risk: court.naive.risk, bar: 'bg-orange-400' },
+              { label: landing.teaserCausal(overview.causalAction(court.causal.change), pct(court.causal.risk)), risk: court.causal.risk, bar: 'bg-emerald-500' },
+            ].map((r) => (
+              <div key={r.label} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="text-sm font-medium text-slate-800">{r.label}</div>
+                <div className="mt-2 h-2 rounded-full bg-slate-100">
+                  <div className={`h-2 rounded-full ${r.bar}`} style={{ width: pct(r.risk) }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-12">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-500">{landing.featuresEyebrow}</div>
+          <h2 className="mt-2 text-2xl font-semibold">{landing.featuresTitle}</h2>
+          <div className="mt-5 grid gap-4 md:grid-cols-3">
+            {landing.features.map((f) => (
+              <a
+                key={f.title}
+                href={href(f.page)}
+                className="group rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
+              >
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <Icon name={FEATURE_ICON[f.page] ?? 'sparkles'} className="h-5 w-5" />
+                </span>
+                <div className="mt-4 flex items-center justify-between font-semibold text-slate-900">
+                  {f.title}
+                  <Icon name="arrowRight" className="h-4 w-4 text-slate-300 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+                </div>
+                <p className="mt-1 text-sm text-slate-500">{f.text}</p>
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <footer className="relative border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-10 py-6 text-sm text-slate-500">
+          <span className="font-medium text-slate-700">{landing.footer}</span>
+          <div className="flex flex-wrap items-center gap-5">
+            <span>{landing.builtBy(PROJECT.builder)}</span>
+            <FooterLink url={PROJECT.githubUrl} icon="github" label={landing.github} />
+            <FooterLink url={PROJECT.videoUrl} icon="video" label={landing.video} />
+          </div>
+        </div>
+      </footer>
     </div>
+  )
+}
+
+const FEATURE_ICON: Record<string, IconName> = {
+  graph: 'graph',
+  telemetry: 'radio',
+  'what-if': 'flask',
+  recommendation: 'bulb',
+  overview: 'scale',
+  results: 'chart',
+}
+
+function FooterLink({ url, icon, label }: { url: string; icon: IconName; label: string }) {
+  if (!url) {
+    return (
+      <span className="flex items-center gap-1.5 text-slate-400" title={landing.linkPending}>
+        <Icon name={icon} className="h-4 w-4" />
+        {label} ({landing.linkPending})
+      </span>
+    )
+  }
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 hover:text-indigo-600">
+      <Icon name={icon} className="h-4 w-4" />
+      {label}
+    </a>
   )
 }
