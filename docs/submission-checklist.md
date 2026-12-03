@@ -41,8 +41,9 @@ verified. Items still to come are listed at the end.
 - [x] No secrets in the repository (`.env` is ignored; `.env.example` has no values)
 - [x] Documentation: architecture, methodology, evaluation
 - [x] Author, contact and repository link in the README (the landing footer shows only the challenge line)
+- [x] Demo video: https://youtu.be/PsRo3Wnz2Ss (linked in the README)
 
 ## Still to come
 
-- [ ] Demo video and the step-by-step demo script (`docs/demo-script.md`)
+- [ ] Step-by-step demo script (`docs/demo-script.md`)
 - [ ] Final submission tag
