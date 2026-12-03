@@ -1,5 +1,6 @@
 /** JSON requests to the API with timeouts, retries for reads and readable errors (unit tested). */
 
+import { API_BASE, HOSTED_API } from './config'
 import { errors as copy } from './content'
 
 export type ApiErrorKind = 'network' | 'timeout' | 'http'
@@ -65,7 +66,7 @@ export async function requestJson<T>(path: string, opts: RequestOptions = {}): P
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     let failure: ApiError
     try {
-      const res = await doFetch(`/api${path}`, {
+      const res = await doFetch(`${API_BASE}/api${path}`, {
         method: isGet ? 'GET' : 'POST',
         headers: isGet ? undefined : { 'Content-Type': 'application/json' },
         body: isGet ? undefined : JSON.stringify(opts.body),
@@ -78,7 +79,7 @@ export async function requestJson<T>(path: string, opts: RequestOptions = {}): P
       if (e instanceof ApiError) throw e
       failure = controller.signal.aborted
         ? new ApiError('timeout', copy.timeout(Math.round(timeoutMs / 1000)), path)
-        : new ApiError('network', copy.network, path)
+        : new ApiError('network', HOSTED_API ? copy.networkHosted : copy.network, path)
     } finally {
       clearTimeout(timer)
     }

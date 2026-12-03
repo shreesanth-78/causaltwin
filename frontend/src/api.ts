@@ -1,3 +1,4 @@
+import { API_BASE } from './config'
 import { requestJson } from './http'
 import type {
   EdgeRefutation,
@@ -56,5 +57,5 @@ export const api = {
     post<EdgeRefutation>(`/live/${sid}/refute`, { source, target }, TIMEOUTS.judge),
   scoreboard: (sid?: string) => get<Scoreboard>(sid ? `/scoreboard?sid=${sid}` : '/scoreboard'),
   streamUrl: (sid: string, steps: number, intervalMs: number) =>
-    `/api/live/${sid}/stream?steps=${steps}&interval_ms=${intervalMs}&max_ticks=100000`,
+    `${API_BASE}/api/live/${sid}/stream?steps=${steps}&interval_ms=${intervalMs}&max_ticks=100000`,
 }

@@ -28,10 +28,14 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
 
+# The dashboard sends no cookies, so credentials are only allowed for an explicit origin list
+# (browsers reject credentials with a wildcard). CORS_ORIGIN_REGEX admits e.g. every Vercel
+# deployment URL of a hosted dashboard.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_credentials=True,
+    allow_origin_regex=settings.cors_origin_regex or None,
+    allow_credentials="*" not in settings.cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
