@@ -13,6 +13,11 @@ Results, Requirements, Architecture, Methods & Limits and Roadmap.
 
 - **Mock mode.** Set `VITE_USE_MOCK=true` (for example in `.env.development.local`). Every figure
   then comes from `src/mock/` and is labelled "Simulated demo data".
+- **Live mode.** Leave `VITE_USE_MOCK` unset (or `false`) and run `make api`. Live Telemetry,
+  Causal Graph, What-If and Recommendation then start one shared backend session
+  (`POST /api/live/session`) and use its SSE stream, inject / regime / relearn, what-if and
+  recommend endpoints; those panels are labelled "Live backend". Overview, Confidence & Results
+  and the explainer pages keep their mock figures, labelled "Simulated demo data".
 - **API health.** The header polls `GET /api/health` and shows "API connected" only when it
   succeeds.
 

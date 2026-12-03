@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   Area,
   CartesianGrid,
@@ -12,63 +13,42 @@ import {
 } from 'recharts'
 
 import { Banner, Button, Card, CardHeader, SimBadge } from '../components/ui'
-import { banners, telemetryPage as copy } from '../content'
+import { USE_MOCK } from '../config'
+import { banners, live as liveCopy, telemetryPage as copy } from '../content'
+import { clock } from '../format'
+import { useLiveSession } from '../live/context'
+import SessionGate from '../live/SessionGate'
 import { telemetry } from '../mock'
 import { createTelemetryStream } from '../mock/telemetry'
-import type { TelemetryEvent, TelemetryPoint } from '../mock/telemetry'
+import type { TelemetryPoint } from '../mock/telemetry'
+import type { EventKind, Row } from '../types'
 
 type SeriesKey = 'latency' | 'cpu' | 'traffic' | 'risk'
+type Point = TelemetryPoint & { outage: boolean }
+type Marker = { t: number; label: string; color: string }
+
 const SERIES: { key: SeriesKey; color: string }[] = [
   { key: 'latency', color: '#0ea5e9' },
   { key: 'cpu', color: '#8b5cf6' },
   { key: 'traffic', color: '#059669' },
   { key: 'risk', color: '#e11d48' },
 ]
-const EVENT_COLOR = { deploy: '#7c3aed', spike: '#d97706' }
 const THRESHOLD = telemetry.riskThreshold * 100
-const SECONDS_PER_POINT = 1 / telemetry.rateHz
+const EVENT_COLOR: Record<string, string> = { deploy: '#7c3aed', spike: '#d97706', traffic_spike: '#d97706', config_push: '#0284c7' }
 
-/** Contiguous [start, end] ranges where risk is at or above the threshold. */
-function outageZones(points: TelemetryPoint[]): [number, number][] {
+/** Contiguous [start, end] ranges of outage points. */
+function outageZones(points: Point[]): [number, number][] {
   const zones: [number, number][] = []
   let start: number | null = null
   for (const p of points) {
-    if (p.risk >= THRESHOLD && start === null) start = p.t
-    if (p.risk < THRESHOLD && start !== null) {
+    if (p.outage && start === null) start = p.t
+    if (!p.outage && start !== null) {
       zones.push([start, p.t])
       start = null
     }
   }
   if (start !== null && points.length) zones.push([start, points[points.length - 1].t])
   return zones
-}
-
-/** A fresh stream with ``prefill`` points of history already drawn from it. */
-function prefilledStream() {
-  const stream = createTelemetryStream()
-  const points = Array.from({ length: telemetry.prefill }, () => stream.next())
-  return { stream, points, events: [...stream.events] }
-}
-
-function useMockStream(paused: boolean) {
-  // One initializer owns the stream and its history, so they always stay in step.
-  const [init] = useState(prefilledStream)
-  const { stream } = init
-  const [points, setPoints] = useState<TelemetryPoint[]>(init.points)
-  const [events, setEvents] = useState<TelemetryEvent[]>(init.events)
-  useEffect(() => {
-    if (paused) return
-    const id = window.setInterval(() => {
-      const next = stream.next()
-      setPoints((prev) => {
-        const merged = [...prev, next]
-        return merged.length > telemetry.maxBuffer ? merged.slice(merged.length - telemetry.maxBuffer) : merged
-      })
-      setEvents([...stream.events])
-    }, 1000 / telemetry.rateHz)
-    return () => window.clearInterval(id)
-  }, [paused, stream])
-  return { points, events }
 }
 
 function RiskGauge({ risk }: { risk: number }) {
@@ -103,15 +83,25 @@ function RiskGauge({ risk }: { risk: number }) {
   )
 }
 
-export default function Telemetry() {
-  const [paused, setPaused] = useState(false)
-  const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set())
-  const { points, events } = useMockStream(paused)
+type ViewProps = {
+  eyebrow: string
+  live: boolean
+  points: Point[]
+  markers: Marker[]
+  seriesLabels: Record<SeriesKey, string>
+  formatX: (t: number) => string
+  controls: ReactNode
+  extra?: ReactNode
+  stats: { rate: string; buffer: number; connection: string; ok: boolean }
+}
 
+/** Chart, legend, gauge and stats; shared by the mock and live data sources. */
+function TelemetryView({ eyebrow, live, points, markers, seriesLabels, formatX, controls, extra, stats }: ViewProps) {
+  const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set())
   const lo = points[0]?.t ?? 0
   const hi = points[points.length - 1]?.t ?? 1
   const zones = outageZones(points)
-  const visibleEvents = events.filter((e) => e.t >= lo && e.t <= hi)
+  const visible = markers.filter((m) => m.t >= lo && m.t <= hi)
   const latest = points[points.length - 1]
   const toggle = (k: SeriesKey) =>
     setHidden((prev) => {
@@ -123,20 +113,18 @@ export default function Telemetry() {
 
   return (
     <>
-      <Banner {...banners.telemetry} />
       <Card className="p-6">
         <CardHeader
-          eyebrow={copy.eyebrow}
+          eyebrow={eyebrow}
           title={copy.title}
           right={
             <>
-              <SimBadge />
-              <Button variant="secondary" icon={paused ? 'play' : 'pause'} onClick={() => setPaused((p) => !p)}>
-                {paused ? copy.resume : copy.pause}
-              </Button>
+              <SimBadge live={live} />
+              {controls}
             </>
           }
         />
+        {extra}
         <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_200px]">
           <div>
             <div className="h-[420px]">
@@ -158,7 +146,7 @@ export default function Telemetry() {
                     dataKey="t"
                     type="number"
                     domain={[lo, hi]}
-                    tickFormatter={(t: number) => copy.clock(t * SECONDS_PER_POINT)}
+                    tickFormatter={formatX}
                     tick={{ fontSize: 10, fill: '#64748b' }}
                     tickLine={false}
                     axisLine={{ stroke: '#cbd5e1' }}
@@ -171,18 +159,12 @@ export default function Telemetry() {
                     strokeDasharray="6 4"
                     label={{ value: copy.threshold(telemetry.riskThreshold), position: 'insideTopRight', fontSize: 10, fill: '#e11d48' }}
                   />
-                  {visibleEvents.map((e) => (
-                    <ReferenceLine
-                      key={`e-${e.t}`}
-                      x={e.t}
-                      stroke={EVENT_COLOR[e.kind]}
-                      strokeWidth={1.5}
-                      label={{ value: copy.events[e.kind], position: 'top', fontSize: 10, fill: EVENT_COLOR[e.kind] }}
-                    />
+                  {visible.map((m) => (
+                    <ReferenceLine key={`e-${m.t}-${m.label}`} x={m.t} stroke={m.color} strokeWidth={1.5} label={{ value: m.label, position: 'top', fontSize: 10, fill: m.color }} />
                   ))}
                   <Tooltip
-                    labelFormatter={(t) => copy.clock(Number(t) * SECONDS_PER_POINT)}
-                    formatter={(v, name) => [Number(v).toFixed(1), copy.series[name as SeriesKey] ?? name]}
+                    labelFormatter={(t) => formatX(Number(t))}
+                    formatter={(v, name) => [Number(v).toFixed(1), seriesLabels[name as SeriesKey] ?? name]}
                     contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12 }}
                   />
                   {SERIES.filter((s) => !hidden.has(s.key)).map((s) => (
@@ -212,7 +194,7 @@ export default function Telemetry() {
                     className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition-all duration-200 ${off ? 'border-slate-200 text-slate-400 line-through' : 'border-slate-200 bg-white text-slate-700 shadow-sm'}`}
                   >
                     <span className="h-2 w-2 rounded-full" style={{ background: off ? '#cbd5e1' : s.color }} />
-                    {copy.series[s.key]}
+                    {seriesLabels[s.key]}
                   </button>
                 )
               })}
@@ -233,17 +215,171 @@ export default function Telemetry() {
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-4">
           <div className="text-[11px] uppercase tracking-widest text-slate-500">{copy.stats.rate}</div>
-          <div className="mt-1 font-mono text-xl tabular-nums text-sky-600">{copy.hz(paused ? 0 : telemetry.rateHz)}</div>
+          <div className="mt-1 font-mono text-xl tabular-nums text-sky-600">{stats.rate}</div>
         </Card>
         <Card className="p-4">
           <div className="text-[11px] uppercase tracking-widest text-slate-500">{copy.stats.buffer}</div>
-          <div className="mt-1 font-mono text-xl tabular-nums text-violet-600">{copy.pts(points.length)}</div>
+          <div className="mt-1 font-mono text-xl tabular-nums text-violet-600">{copy.pts(stats.buffer)}</div>
         </Card>
         <Card className="p-4">
           <div className="text-[11px] uppercase tracking-widest text-slate-500">{copy.stats.connection}</div>
-          <div className={`mt-1 font-mono text-xl ${paused ? 'text-slate-500' : 'text-emerald-600'}`}>{paused ? copy.paused : copy.healthy}</div>
+          <div className={`mt-1 font-mono text-xl ${stats.ok ? 'text-emerald-600' : 'text-slate-500'}`}>{stats.connection}</div>
         </Card>
       </div>
+    </>
+  )
+}
+
+// --- mock data source ------------------------------------------------------------------
+
+const SECONDS_PER_POINT = 1 / telemetry.rateHz
+const asPoint = (p: TelemetryPoint): Point => ({ ...p, outage: p.risk >= THRESHOLD })
+
+/** A fresh stream with ``prefill`` points of history already drawn from it. */
+function prefilledStream() {
+  const stream = createTelemetryStream()
+  const points = Array.from({ length: telemetry.prefill }, () => asPoint(stream.next()))
+  return { stream, points, events: [...stream.events] }
+}
+
+function MockTelemetry() {
+  const [paused, setPaused] = useState(false)
+  // One initializer owns the stream and its history, so they always stay in step.
+  const [init] = useState(prefilledStream)
+  const { stream } = init
+  const [points, setPoints] = useState<Point[]>(init.points)
+  const [events, setEvents] = useState(init.events)
+  useEffect(() => {
+    if (paused) return
+    const id = window.setInterval(() => {
+      const next = asPoint(stream.next())
+      setPoints((prev) => {
+        const merged = [...prev, next]
+        return merged.length > telemetry.maxBuffer ? merged.slice(merged.length - telemetry.maxBuffer) : merged
+      })
+      setEvents([...stream.events])
+    }, 1000 / telemetry.rateHz)
+    return () => window.clearInterval(id)
+  }, [paused, stream])
+
+  return (
+    <TelemetryView
+      eyebrow={copy.eyebrow}
+      live={false}
+      points={points}
+      markers={events.map((e) => ({ t: e.t, label: copy.events[e.kind], color: EVENT_COLOR[e.kind] }))}
+      seriesLabels={copy.series}
+      formatX={(t) => copy.clock(t * SECONDS_PER_POINT)}
+      controls={
+        <Button variant="secondary" icon={paused ? 'play' : 'pause'} onClick={() => setPaused((p) => !p)}>
+          {paused ? copy.resume : copy.pause}
+        </Button>
+      }
+      stats={{ rate: copy.hz(paused ? 0 : telemetry.rateHz), buffer: points.length, connection: paused ? copy.paused : copy.healthy, ok: !paused }}
+    />
+  )
+}
+
+// --- live data source ------------------------------------------------------------------
+
+const SPEEDS = [1, 5, 15, 60]
+const TICK_HZ = 1000 / 300 // useLive streams with a 300 ms interval
+const OUTAGE_WINDOW = 15
+const clamp = (v: number) => Math.max(0, Math.min(100, v))
+const INJECT: { kind: EventKind; duration: number }[] = [
+  { kind: 'deploy', duration: 120 },
+  { kind: 'config_push', duration: 60 },
+  { kind: 'traffic_spike', duration: 45 },
+]
+
+/** Backend rows on the shared 0-100 scale; risk is the share of the last 15 minutes in outage. */
+function toPoints(rows: Row[]): Point[] {
+  let recent = 0
+  return rows.map((r, i) => {
+    recent += r.outage > 0.5 ? 1 : 0
+    if (i >= OUTAGE_WINDOW && rows[i - OUTAGE_WINDOW].outage > 0.5) recent -= 1
+    const n = Math.min(i + 1, OUTAGE_WINDOW)
+    return {
+      t: r.minute,
+      latency: clamp(r.api_latency_ms / 6),
+      cpu: clamp(r.cpu_util),
+      traffic: clamp(r.traffic_rps / 12),
+      risk: (100 * recent) / n,
+      outage: r.outage > 0.5,
+    }
+  })
+}
+
+function LiveTelemetry() {
+  const session = useLiveSession()
+  const { header, rows, playing, speed } = session
+  const busy = session.busy !== null
+  const markers: Marker[] = (header?.events ?? []).map((e) => ({ t: e.start, label: liveCopy.telemetry.events[e.kind], color: EVENT_COLOR[e.kind] }))
+  return (
+    <TelemetryView
+      eyebrow={liveCopy.telemetry.eyebrow}
+      live
+      points={toPoints(rows)}
+      markers={markers}
+      seriesLabels={liveCopy.telemetry.series}
+      formatX={(t) => clock(t).slice(-5)}
+      controls={
+        <>
+          <div className="flex overflow-hidden rounded-lg border border-slate-200 text-xs" role="group" aria-label={liveCopy.telemetry.speed}>
+            {SPEEDS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => session.setSpeed(s)}
+                className={`px-2.5 py-2 transition-colors duration-200 ${speed === s ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+              >
+                {s}×
+              </button>
+            ))}
+          </div>
+          <Button variant="secondary" icon={playing ? 'pause' : 'play'} disabled={busy} onClick={playing ? session.pause : session.play}>
+            {playing ? copy.pause : copy.resume}
+          </Button>
+        </>
+      }
+      extra={
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-500">{liveCopy.telemetry.inject}:</span>
+          {INJECT.map((i) => (
+            <button
+              key={i.kind}
+              type="button"
+              disabled={busy}
+              onClick={() => void session.inject(i.kind, 1, i.duration)}
+              className="rounded-full border px-3 py-1 font-medium transition-colors duration-200 hover:bg-slate-50 disabled:opacity-40"
+              style={{ borderColor: EVENT_COLOR[i.kind], color: EVENT_COLOR[i.kind] }}
+            >
+              {liveCopy.telemetry.events[i.kind]}
+            </button>
+          ))}
+        </div>
+      }
+      stats={{
+        rate: playing ? liveCopy.telemetry.rate(TICK_HZ, speed) : liveCopy.telemetry.rate(0, speed),
+        buffer: rows.length,
+        connection: playing ? liveCopy.telemetry.streaming : liveCopy.telemetry.paused,
+        ok: playing,
+      }}
+    />
+  )
+}
+
+export default function Telemetry() {
+  return (
+    <>
+      <Banner {...banners.telemetry} />
+      {USE_MOCK ? (
+        <MockTelemetry />
+      ) : (
+        <SessionGate>
+          <LiveTelemetry />
+        </SessionGate>
+      )}
     </>
   )
 }

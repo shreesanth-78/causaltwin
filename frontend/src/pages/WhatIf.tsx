@@ -6,6 +6,9 @@ import { banners, levers, whatIfPage as copy } from '../content'
 import { usePrefersReducedMotion } from '../hooks'
 import { BASELINE, EXOGENOUS, HORIZON_MIN, LEVER_IDS, PRESETS, RANGE, ZERO, predict, trajectory } from '../mock/whatif'
 import type { LeverId, Settings } from '../mock/whatif'
+import { USE_MOCK } from '../config'
+import LiveWhatIf from '../live/LiveWhatIf'
+import SessionGate from '../live/SessionGate'
 import { navigate, useRoute } from '../router'
 
 const pct = (p: number) => `${Math.round(p * 100)}%`
@@ -66,7 +69,7 @@ function settingsFromParams(params: URLSearchParams): Settings {
   return out
 }
 
-export default function WhatIf() {
+function MockWhatIf() {
   const { params } = useRoute()
   const { settings, set, animateTo, animate } = useAnimatedSettings(settingsFromParams(params))
   const result = predict(settings)
@@ -216,6 +219,21 @@ export default function WhatIf() {
         </div>
         <Button onClick={() => navigate('recommendation')}>{copy.cta}</Button>
       </Card>
+    </>
+  )
+}
+
+export default function WhatIf() {
+  const { params } = useRoute()
+  if (USE_MOCK) return <MockWhatIf />
+  const lever = params.get('lever')
+  const value = Number(params.get('value'))
+  return (
+    <>
+      <Banner {...banners['what-if']} />
+      <SessionGate>
+        <LiveWhatIf initial={lever && Number.isFinite(value) ? { lever, value } : undefined} />
+      </SessionGate>
     </>
   )
 }

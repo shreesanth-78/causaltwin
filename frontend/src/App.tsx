@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react'
 
 import Shell from './components/Shell'
+import { USE_MOCK } from './config'
+import LiveProvider from './live/LiveProvider'
 import type { PageId } from './content'
 import Architecture from './pages/Architecture'
 import Graph from './pages/Graph'
@@ -32,7 +34,7 @@ const PAGES: Record<PageId, ComponentType> = {
   roadmap: Roadmap,
 }
 
-export default function App() {
+function Routes() {
   const route = useRoute()
   if (route.page === 'landing') return <Landing />
   const Page = PAGES[route.page]
@@ -40,5 +42,16 @@ export default function App() {
     <Shell active={route.page}>
       <Page key={route.page} />
     </Shell>
+  )
+}
+
+/** In live mode one backend session is shared across pages, so the provider sits above routing. */
+export default function App() {
+  return USE_MOCK ? (
+    <Routes />
+  ) : (
+    <LiveProvider>
+      <Routes />
+    </LiveProvider>
   )
 }

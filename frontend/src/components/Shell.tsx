@@ -5,6 +5,7 @@ import { USE_MOCK } from '../config'
 import { brand, nav, shell } from '../content'
 import type { PageId } from '../content'
 import { useApiHealth } from '../hooks'
+import LiveChip from '../live/LiveChip'
 import { href, navigate } from '../router'
 import { Icon } from './icons'
 import type { IconName } from './icons'
@@ -95,6 +96,7 @@ function Header({ onGuide }: { onGuide: () => void }) {
         {shell.api[health]}
       </span>
       <div className="flex items-center gap-3">
+        {!USE_MOCK && <LiveChip />}
         {USE_MOCK && (
           <span
             title={shell.mockHint}

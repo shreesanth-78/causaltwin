@@ -496,6 +496,81 @@ export const roadmapPage = {
   source: 'Mirrors docs/PROGRESS.md',
 }
 
+export const live = {
+  badge: 'Live backend',
+  badgeHint: 'Figures on this panel come from the FastAPI live session (a simulated cluster).',
+  gateEyebrow: 'Live backend',
+  gateTitle: 'Start a live twin session',
+  gateText:
+    'The backend learns the causal graph and structural model from history, then runs a simulated cluster you can stream, break and fix. Every page that uses live data shares this session.',
+  gateTiming: 'Learning takes about a minute the first time (quicker with the smaller model) and is cached afterwards.',
+  fast: 'Smaller model (faster start, less accurate fixes)',
+  background: 'Background incidents (about 4 per simulated day)',
+  start: 'Start session',
+  starting: 'Learning the causal twin…',
+  apiDown: 'The API is unreachable. Start it with make api, then try again.',
+  chip: (clock: string, regime: string, version: number) => `${clock} · ${regime} · graph v${version}`,
+  baseRegime: 'base regime',
+  newSession: 'New session',
+  dismiss: 'Dismiss',
+  telemetry: {
+    eyebrow: 'Server-sent events',
+    series: { latency: 'API latency', cpu: 'CPU', traffic: 'Traffic', risk: 'Outage (15-min share)' },
+    rate: (hz: number, steps: number) => `${hz.toFixed(2)} Hz · ${steps} min/tick`,
+    speed: 'Speed',
+    streaming: 'Streaming',
+    paused: 'Paused',
+    events: { deploy: 'Deploy', config_push: 'Config push', traffic_spike: 'Traffic spike' },
+    inject: 'Inject',
+    zone: 'Outage',
+  },
+  graph: {
+    eyebrow: 'Learned from the session',
+    edgeLabel: (lags: number[], support: number) =>
+      `${lags.length ? `lag ${lags.join(',')}` : 'lag 0'} · ${Math.round(support * 100)}%`,
+    labelHint: 'Edge label: lag in minutes · window support',
+    status: { added: 'Added by re-learning', removed: 'Removed by re-learning', retained: 'Retained (no new evidence)' },
+    regime: 'Trigger regime shift',
+    revert: 'Revert regime',
+    relearn: 'Scan for drift & re-learn',
+    relearnResult: (status: string, added: number, removed: number) =>
+      `Re-learn: ${status.replace('_', ' ')} · +${added} / −${removed} edges`,
+    score: (v: number) => `Graph v${v}`,
+  },
+  whatIf: {
+    eyebrow: 'do() on the live session',
+    lever: 'Lever',
+    value: 'Value',
+    eventOff: 'Turn the event off (0)',
+    horizon: (m: number) => `Next ${m} min`,
+    interval: '95% interval (ensemble)',
+    truth: 'Compare with the true simulator',
+    run: 'Simulate intervention',
+    running: 'Simulating…',
+    learned: 'Learned P(outage)',
+    truthLabel: 'True P(outage)',
+    effect: 'Effect',
+    ci: (lo: string, hi: string) => `95% CI ${lo} – ${hi}`,
+    chartTitle: 'API latency over the horizon (ms)',
+    series: { obs: 'Learned · no action', do: 'Learned · do()', tobs: 'Truth · no action', tdo: 'Truth · do()' },
+    empty: 'Pick a lever and run the simulation to see the learned and true effect.',
+  },
+  court: {
+    eyebrow: 'Intervention Court · live',
+    title: 'Same incident, two recommendations',
+    run: 'Run Intervention Court',
+    running: 'Optimising and judging…',
+    hint: 'Inject an incident on the Telemetry or Graph page, let it run a few minutes, then run the court.',
+    naiveTag: 'Naive (XGBoost + SHAP)',
+    causalTag: 'CausalTwin',
+    none: 'No action found',
+    predicted: (a: string, b: string) => `predicted ${a} → ${b}`,
+    trueRisk: (a: string, b: string) => `true ${a} → ${b}`,
+    verdict: { prevented: 'Prevented', mitigated: 'Mitigated', trap: 'Trap', ineffective: 'Ineffective', no_incident: 'No incident' },
+    alternatives: 'Candidate fixes (cost vs predicted risk)',
+  },
+}
+
 /** Replace ``{n}`` in a template. */
 export function fill(template: string, n: number | string): string {
   return template.replace('{n}', String(n))

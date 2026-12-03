@@ -4,6 +4,9 @@ import { Icon } from '../components/icons'
 import { Banner, Button, Card, CardHeader, Eyebrow, SimBadge } from '../components/ui'
 import { banners, levers, recommendationPage as copy } from '../content'
 import { court, recommendation as rec } from '../mock'
+import { USE_MOCK } from '../config'
+import LiveCourt from '../live/LiveCourt'
+import SessionGate from '../live/SessionGate'
 import { navigate } from '../router'
 
 const pct = (p: number) => `${Math.round(p * 100)}%`
@@ -86,7 +89,7 @@ function CompareCard({ tone }: { tone: 'naive' | 'causal' }) {
   )
 }
 
-export default function Recommendation() {
+function MockRecommendation() {
   return (
     <>
       <Banner {...banners.recommendation} />
@@ -152,6 +155,18 @@ export default function Recommendation() {
           </ol>
         </Card>
       </div>
+    </>
+  )
+}
+
+export default function Recommendation() {
+  if (USE_MOCK) return <MockRecommendation />
+  return (
+    <>
+      <Banner {...banners.recommendation} />
+      <SessionGate>
+        <LiveCourt />
+      </SessionGate>
     </>
   )
 }
