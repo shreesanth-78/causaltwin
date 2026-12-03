@@ -12,6 +12,26 @@ export const court = {
   causal: { lever: 'db_pool', change: -7, risk: 0.12, successRate: 0.89 },
 }
 
+/** Incident timeline for the court charts (minutes). */
+export const courtTimeline = { minutes: 60, incident: [10, 50] as [number, number], fixAt: 18 }
+
+/** Outage probability over the incident for one fix: before, then after it is applied. */
+export function courtCurve(after: number): { minute: number; p: number }[] {
+  const { minutes, incident, fixAt } = courtTimeline
+  const calm = 0.06
+  const out = []
+  for (let m = 0; m <= minutes; m++) {
+    let p: number
+    if (m < incident[0]) p = calm
+    else if (m < fixAt) p = calm + (court.baselineRisk - calm) * Math.min(1, (m - incident[0]) / 6)
+    else if (m <= incident[1]) p = after + (court.baselineRisk - after) * Math.exp(-(m - fixAt) / 2.5)
+    else p = calm + (after - calm) * Math.exp(-(m - incident[1]) / 3)
+    const wiggle = m >= incident[0] && m <= incident[1] ? 0.015 * Math.sin(m * 1.7) : 0.005 * Math.sin(m)
+    out.push({ minute: m, p: Math.max(0, Math.min(1, p + wiggle)) })
+  }
+  return out
+}
+
 export const scoreboard = {
   incidents: INCIDENTS,
   graphF1: 0.91,

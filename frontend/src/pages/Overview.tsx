@@ -1,63 +1,129 @@
 import { useState } from 'react'
+import { Area, AreaChart, CartesianGrid, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { Icon } from '../components/icons'
 import { Banner, Button, Card, Eyebrow, SimBadge } from '../components/ui'
 import { banners, fill, overview } from '../content'
-import { court } from '../mock'
+import { usePrefersReducedMotion } from '../hooks'
+import { court, courtCurve, courtTimeline } from '../mock'
+import { navigate } from '../router'
 
-function Sparkline({ path, color }: { path: string; color: string }) {
+const pct = (p: number) => `${Math.round(p * 100)}%`
+
+const TONE = {
+  naive: { stroke: '#f97316', fill: '#fdba74', text: 'text-orange-500', bg: 'bg-orange-50/40' },
+  causal: { stroke: '#059669', fill: '#6ee7b7', text: 'text-emerald-600', bg: 'bg-emerald-50/40' },
+}
+
+function OutageChart({ tone, after, run }: { tone: 'naive' | 'causal'; after: number; run: number }) {
+  const reduced = usePrefersReducedMotion()
+  const t = TONE[tone]
+  const data = courtCurve(after)
+  const id = `court-${tone}`
   return (
-    <svg viewBox="0 0 110 50" className="h-12 w-28">
-      <path d={`${path} L110 50 L0 50 Z`} fill={color} opacity={0.15} />
-      <path d={path} fill="none" stroke={color} strokeWidth={1.6} />
-    </svg>
+    <div className="h-[220px]">
+      <ResponsiveContainer>
+        <AreaChart key={run} data={data} margin={{ top: 18, right: 12, bottom: 4, left: 0 }}>
+          <defs>
+            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={t.fill} stopOpacity={0.55} />
+              <stop offset="100%" stopColor={t.fill} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke="#e2e8f0" vertical={false} />
+          <ReferenceArea
+            x1={courtTimeline.incident[0]}
+            x2={courtTimeline.incident[1]}
+            fill="#94a3b8"
+            fillOpacity={0.12}
+            label={{ value: overview.incidentWindow, position: 'insideTopLeft', fontSize: 10, fill: '#64748b' }}
+          />
+          <XAxis
+            dataKey="minute"
+            type="number"
+            domain={[0, courtTimeline.minutes]}
+            ticks={[0, 10, 20, 30, 40, 50, 60]}
+            tick={{ fontSize: 10, fill: '#64748b' }}
+            tickLine={false}
+            axisLine={{ stroke: '#cbd5e1' }}
+          />
+          <YAxis
+            domain={[0, 1]}
+            ticks={[0, 0.25, 0.5, 0.75, 1]}
+            tickFormatter={pct}
+            tick={{ fontSize: 10, fill: '#64748b' }}
+            width={40}
+            tickLine={false}
+            axisLine={false}
+          />
+          <Tooltip
+            formatter={(v) => [pct(Number(v)), overview.chartY]}
+            labelFormatter={(m) => `${m} min`}
+            contentStyle={{ borderRadius: 10, border: '1px solid #e2e8f0', fontSize: 12 }}
+          />
+          <ReferenceLine
+            x={courtTimeline.fixAt}
+            stroke="#4f46e5"
+            strokeDasharray="4 3"
+            label={{ value: overview.fixApplied, position: 'top', fontSize: 10, fill: '#4f46e5' }}
+          />
+          <Area
+            type="monotone"
+            dataKey="p"
+            stroke={t.stroke}
+            strokeWidth={2.2}
+            fill={`url(#${id})`}
+            isAnimationActive={!reduced}
+            animationDuration={550}
+            animationEasing="ease-out"
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
   )
 }
 
-function Side({
-  tone,
-  label,
-  tag,
-  action,
-  why,
-  rate,
-}: {
-  tone: 'naive' | 'causal'
-  label: string
-  tag: string
-  action: string
-  why: string
-  rate: number
-}) {
+function Side({ tone, run }: { tone: 'naive' | 'causal'; run: number }) {
   const naive = tone === 'naive'
+  const fix = naive ? court.naive : court.causal
+  const t = TONE[tone]
   return (
-    <div className={`flex flex-col p-6 ${naive ? 'bg-orange-50/40' : 'bg-emerald-50/40'}`}>
+    <div className={`flex flex-col p-6 ${t.bg}`}>
       <div className="flex items-center justify-between">
-        <span className={`text-sm font-semibold ${naive ? 'text-orange-500' : 'text-emerald-600'}`}>{label}</span>
-        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-500">{tag}</span>
-      </div>
-      <div className="mt-6 flex items-start justify-between gap-4">
-        <div>
-          <div className="text-2xl font-semibold text-slate-900">{action}</div>
-          <p className="mt-2 text-sm text-slate-500">{why}</p>
-        </div>
-        <Sparkline
-          path={naive ? 'M0 8 C20 4 40 6 60 10 S90 8 110 9' : 'M0 4 L60 30 L95 44 L110 44'}
-          color={naive ? '#f97316' : '#059669'}
-        />
-      </div>
-      <div className="mt-6 flex items-end justify-between border-t border-slate-200 pt-4">
-        <Eyebrow className="text-slate-500">{overview.successRate}</Eyebrow>
-        <span className={`text-2xl font-semibold tabular-nums ${naive ? 'text-orange-500' : 'text-emerald-600'}`}>
-          {Math.round(rate * 100)}%
+        <span className={`text-sm font-semibold ${t.text}`}>{naive ? overview.naiveLabel : overview.causalLabel}</span>
+        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-500">
+          {naive ? overview.naiveTag : overview.causalTag}
         </span>
+      </div>
+      <div className="mt-4 flex items-end justify-between gap-4">
+        <div>
+          <div className="text-2xl font-semibold text-slate-900">
+            {naive ? overview.naiveAction(fix.change) : overview.causalAction(fix.change)}
+          </div>
+          <p className="mt-1 text-sm text-slate-500">{naive ? overview.naiveWhy : overview.causalWhy}</p>
+        </div>
+        <span className={`shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold tabular-nums shadow-sm ${t.text}`}>
+          {naive ? overview.stillHigh(pct(fix.risk)) : overview.dropsTo(pct(fix.risk))}
+        </span>
+      </div>
+      <div className="mt-4 rounded-xl border border-slate-200 bg-white/80 px-2 pt-2">
+        <div className="flex justify-between px-2 text-[10px] text-slate-400">
+          <span className="uppercase tracking-wider">{overview.chartY}</span>
+          <span className="font-medium text-slate-500">{overview.caption(court.incidents)}</span>
+        </div>
+        <OutageChart tone={tone} after={fix.risk} run={run} />
+        <div className="pb-2 text-center text-[10px] text-slate-400">{overview.chartX}</div>
+      </div>
+      <div className="mt-4 flex items-end justify-between border-t border-slate-200 pt-4">
+        <Eyebrow className="text-slate-500">{overview.successRate}</Eyebrow>
+        <span className={`text-2xl font-semibold tabular-nums ${t.text}`}>{pct(fix.successRate)}</span>
       </div>
     </div>
   )
 }
 
 export default function Overview() {
-  const [, setRun] = useState(0)
+  const [run, setRun] = useState(0)
   const b = banners.overview
   return (
     <>
@@ -81,22 +147,8 @@ export default function Overview() {
           </div>
         </div>
         <div className="grid md:grid-cols-2 md:divide-x md:divide-slate-200">
-          <Side
-            tone="naive"
-            label={overview.naiveLabel}
-            tag={overview.naiveTag}
-            action={overview.naiveAction(court.naive.change)}
-            why={overview.naiveWhy}
-            rate={court.naive.successRate}
-          />
-          <Side
-            tone="causal"
-            label={overview.causalLabel}
-            tag={overview.causalTag}
-            action={overview.causalAction(court.causal.change)}
-            why={overview.causalWhy}
-            rate={court.causal.successRate}
-          />
+          <Side tone="naive" run={run} />
+          <Side tone="causal" run={run} />
         </div>
       </Card>
       <div className="grid gap-4 md:grid-cols-3">
@@ -113,6 +165,25 @@ export default function Overview() {
           <p className="mt-1 text-sm text-slate-500">{overview.evidenceText}</p>
         </div>
       </div>
+      <Card className="p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Eyebrow>{overview.readEyebrow}</Eyebrow>
+          <Button variant="secondary" icon="book" onClick={() => navigate('problem')}>
+            {overview.readCta}
+          </Button>
+        </div>
+        <ol className="mt-4 grid gap-4 md:grid-cols-3">
+          {overview.readSteps.map((step, i) => (
+            <li key={step.title} className="flex gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-indigo-600 text-xs font-semibold text-white">{i + 1}</span>
+              <div>
+                <div className="text-sm font-semibold text-slate-900">{step.title}</div>
+                <p className="mt-1 text-sm text-slate-500">{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Card>
     </>
   )
 }
