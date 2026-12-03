@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = ""
 
+    # Directory with the published evaluation reports (default: <repo>/evaluation).
+    evaluation_dir: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

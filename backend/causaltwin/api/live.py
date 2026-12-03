@@ -18,9 +18,10 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from causaltwin.api.reports import benchmark_edge_confidence, benchmark_scoreboard
 from causaltwin.api.store import BoundedStore
 from causaltwin.config import get_settings
-from causaltwin.discovery import DiscoveredGraph, benchmark_frame, discover
+from causaltwin.discovery import DiscoveredGraph, benchmark_frame, discover, evaluate_graph
 from causaltwin.ingest import CausalFrame
 from causaltwin.model import Intervention, StructuralModel
 from causaltwin.simulator import (
@@ -34,6 +35,8 @@ from causaltwin.simulator import (
 )
 from causaltwin.simulator import Intervention as SimIntervention
 from causaltwin.simulator.stream import StreamingSimulator, outage_probability_forks
+
+STABILITY_HIGH, STABILITY_MEDIUM = 0.8, 0.5  # same tiers as confidence.stability
 
 router = APIRouter(prefix="/api")
 
@@ -50,6 +53,7 @@ class Learned:
     graph: DiscoveredGraph
     model: StructuralModel
     train_frame: CausalFrame
+    discovery_frame: CausalFrame
 
 
 _LEARNED: dict[tuple[int, bool], Learned] = {}
@@ -67,14 +71,14 @@ def learned_for(seed: int, fast: bool) -> Learned:
     with _LEARNED_LOCK:
         if key not in _LEARNED:
             if fast:
-                graph = discover(benchmark_frame(seed, n_steps=2880, n_events=8))
+                data = benchmark_frame(seed, n_steps=2880, n_events=8)
                 train = benchmark_frame(seed, n_steps=4320, n_events=12)
-                model = StructuralModel.fit(train, graph, "gbm_linear", seed=seed)
             else:
-                graph = discover(benchmark_frame(seed))
+                data = benchmark_frame(seed)
                 train = benchmark_frame(seed, n_steps=10080, n_events=40)
-                model = StructuralModel.fit(train, graph, "gbm_linear", seed=seed)
-            _LEARNED[key] = Learned(graph, model, train)
+            graph = discover(data)
+            model = StructuralModel.fit(train, graph, "gbm_linear", seed=seed)
+            _LEARNED[key] = Learned(graph, model, train, data)
         return _LEARNED[key]
 
 
@@ -137,6 +141,7 @@ class Session:
     graph: DiscoveredGraph
     model: StructuralModel
     train_frame: CausalFrame
+    discovery_frame: CausalFrame | None = None
     rows: list[dict[str, float]] = field(default_factory=list)
     graph_version: int = 1
     previous_graph: DiscoveredGraph | None = None
@@ -147,6 +152,9 @@ class Session:
     retained: set[tuple[str, str]] = field(default_factory=set)
     background_rate: float = 0.0  # random incidents per simulated day
     background_rng: np.random.Generator | None = field(default=None, repr=False)
+    refutations: dict[tuple[int, str, str], dict[str, Any]] = field(default_factory=dict)
+    court: list[dict[str, Any]] = field(default_factory=list)
+    initial_score: dict[str, Any] | None = None
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
@@ -192,9 +200,58 @@ class Session:
         pad = pd.DataFrame([df.iloc[-1].to_numpy()] * horizon, columns=df.columns)
         return pd.concat([df, pad], ignore_index=True)
 
+    def learn_frame(self) -> CausalFrame:
+        """The data the current graph was discovered on."""
+        if self.graph_version == 1 and self.discovery_frame is not None:
+            return self.discovery_frame
+        return self.frame(self.relearn_from)
+
+    def graph_score(self, graph: DiscoveredGraph | None = None) -> dict[str, Any]:
+        """Directed summary-graph score against the truth of the current regime."""
+        ev = evaluate_graph(graph or self.graph, list(truth_edges(self.sim.params)))
+        return {
+            "f1": ev.f1,
+            "precision": ev.directed.precision,
+            "recall": ev.directed.recall,
+            "shd": ev.shd,
+            "regime": self.sim.regime,
+        }
+
+    def _annotate(
+        self, key: tuple[str, str], row: dict[str, Any], status: str, bench: dict, truth: set
+    ) -> dict[str, Any]:
+        info = bench.get(key, {}) if status != "removed" else {}
+        boot = info.get("bootstrap")
+        if boot:
+            confidence, basis, stability = boot["confidence"], "bootstrap", boot["stability"]
+        else:
+            sup = row["support"]
+            confidence = (
+                "high" if sup >= STABILITY_HIGH else "medium" if sup >= STABILITY_MEDIUM else "low"
+            )
+            basis, stability = "window_support", sup
+        refutation = None
+        if status != "removed":
+            refutation = self.refutations.get((self.graph_version, *key)) or info.get("refutation")
+        return row | {
+            "status": status,
+            "confidence": confidence,
+            "confidence_basis": basis,
+            "stability": stability,
+            "direction_agreement": boot["direction_agreement"] if boot else None,
+            "refutation": refutation,
+            "in_truth": key in truth,
+        }
+
     def graph_view(self) -> dict[str, Any]:
         current = _edge_rows(self.graph)
         previous = _edge_rows(self.previous_graph) if self.previous_graph else {}
+        bench = (
+            benchmark_edge_confidence(self.seed)
+            if not self.fast and self.graph_version == 1
+            else {}
+        )
+        truth = {(p, c) for p, c, _ in truth_edges(self.sim.params) if p != c}
         edges = []
         for key, row in current.items():
             if key in self.retained:
@@ -203,12 +260,13 @@ class Session:
                 status = "added"
             else:
                 status = "kept"
-            edges.append(row | {"status": status})
+            edges.append(self._annotate(key, row, status, bench, truth))
         for key, row in previous.items():
             if key not in current:
-                edges.append(row | {"status": "removed"})
+                edges.append(self._annotate(key, row, "removed", bench, truth))
         return {
             "version": self.graph_version,
+            "score": self.graph_score(),
             "nodes": [
                 {
                     "id": v,
@@ -358,7 +416,9 @@ def create_session(req: SessionRequest) -> dict[str, Any]:
         graph=learned.graph,
         model=learned.model,
         train_frame=learned.train_frame,
+        discovery_frame=learned.discovery_frame,
     )
+    s.initial_score = s.graph_score()
     s.step(PREROLL)  # quiet pre-roll: the drift detector's reference period
     s.background_rate = req.background_rate
     sessions.put(s.id, s)
@@ -612,9 +672,165 @@ def live_recommend(sid: str, req: LiveRecommendRequest) -> dict[str, Any]:
                         "verdict": classify(before, after, req.target),
                     }
                 )
+        s.court.append(
+            {
+                "time": t,
+                "action": " + ".join(causal.best.actions) if causal.best else None,
+                "cost": causal.best.cost if causal.best else 0.0,
+                "risk_before": causal.risk_before,
+                "risk_after": causal.risk_after,
+                "naive_action": " + ".join(naive.best.actions) if naive and naive.best else None,
+                "verdicts": {v["method"]: v for v in verdicts} if verdicts else None,
+            }
+        )
         return s.header() | {
             "window": [t, t + h],
             "causal": causal.to_dict(),
             "naive": naive.to_dict() if naive else None,
             "verdicts": verdicts,
         }
+
+
+# --- inspector, narrative and scoreboard ----------------------------------------------
+
+
+class RefuteRequest(BaseModel):
+    source: str
+    target: str
+    num_simulations: int = Field(10, ge=5, le=100)
+
+
+@router.post("/live/{sid}/refute")
+def live_refute(sid: str, req: RefuteRequest) -> dict[str, Any]:
+    """DoWhy refutation of one edge of the current graph on the data it was learned from.
+
+    Runs outside the session lock (it takes seconds), so streaming continues meanwhile.
+    """
+    from causaltwin.confidence import refute_edge
+
+    s = _session(sid)
+    with s.lock:
+        lags = [
+            lk.lag
+            for lk in s.graph.cross_links()
+            if (lk.source, lk.target) == (req.source, req.target) and lk.kind == "directed"
+        ]
+        if not lags:
+            raise HTTPException(
+                404, f"No directed edge {req.source} -> {req.target} in the current graph"
+            )
+        version, graph, data = s.graph_version, s.graph, s.learn_frame()
+    result = refute_edge(
+        data, graph, req.source, req.target, min(lags), s.seed, req.num_simulations
+    ).to_dict() | {"source_of_result": "live", "graph_version": version}
+    with s.lock:
+        s.refutations[(version, req.source, req.target)] = result
+    return result
+
+
+def _robust_spread(values: np.ndarray) -> float:
+    mad = float(np.median(np.abs(values - np.median(values))))
+    return 1.4826 * mad if mad > 0 else float(values.std()) or 1e-9
+
+
+def narrative_facts(s: Session) -> dict[str, Any]:
+    """Everything the narrative may say, taken from the session (no model calls)."""
+    from causaltwin.explain.narrative import ABNORMAL_SD, causal_paths, deviation
+
+    t = s.now
+    reference = pd.DataFrame(s.rows[:PREROLL])
+    last = pd.DataFrame(s.rows[-5:])
+    hour = pd.DataFrame(s.rows[-60:])
+    now = {m: round(float(last[m].mean()), 4) for m in METRICS}
+    normal = {m: round(float(reference[m].median()), 4) for m in METRICS}
+    spread = {m: round(_robust_spread(reference[m].to_numpy(float)), 6) for m in METRICS}
+    abnormal = [m for m in METRICS if abs(deviation(now[m], normal[m], spread[m])) >= ABNORMAL_SD]
+    active = [e.to_dict() for e in s.sim.active_events()]
+    recent = [e.to_dict() for e in s.sim.events if e.end <= t and t - e.end <= 120 and e.start < t]
+    sources = sorted({e["kind"] for e in (active or recent)})
+    court = None
+    since = min((e["start"] for e in active + recent), default=None)
+    if s.court and since is not None and s.court[-1]["time"] >= since:
+        court = s.court[-1] | {"clock": _clock(s.court[-1]["time"])}
+    return {
+        "time": t,
+        "regime": s.sim.regime,
+        "graph_version": s.graph_version,
+        "outage_now": bool(s.rows[-1]["outage"] > 0.5),
+        "outage_share_hour": round(float((hour["outage"] > 0.5).mean()), 4),
+        "active_events": active,
+        "recent_events": recent,
+        "metrics_now": now,
+        "metrics_normal": normal,
+        "metrics_spread": spread,
+        "paths": causal_paths(sorted(s.graph.directed_summary()), sources, via=abnormal),
+        "drift": s.last_drift,
+        "court": court,
+    }
+
+
+def _clock(minute: int) -> str:
+    day, m = divmod(minute, 1440)
+    return f"Day {day + 1} {m // 60:02d}:{m % 60:02d}"
+
+
+@router.get("/live/{sid}/narrative")
+def live_narrative(sid: str) -> dict[str, Any]:
+    """Grounded incident narrative. ``mode`` says how the text was produced."""
+    from causaltwin.explain.narrative import narrate
+
+    s = _session(sid)
+    with s.lock:
+        facts = narrative_facts(s)
+    requested = get_settings().narration_mode
+    return {
+        "mode": "mock",
+        "requested_mode": requested,
+        "note": None
+        if requested == "mock"
+        else "LLM narration is not wired in yet; showing the grounded template.",
+        "time": facts["time"],
+        **narrate(facts),
+        "facts": facts,
+    }
+
+
+def session_scoreboard(s: Session) -> dict[str, Any]:
+    tallies: dict[str, dict[str, int]] = {}
+    for entry in s.court:
+        for method, v in (entry["verdicts"] or {}).items():
+            row = tallies.setdefault(
+                method,
+                {"prevented": 0, "mitigated": 0, "trap": 0, "ineffective": 0, "no_incident": 0},
+            )
+            row[v["verdict"]] += 1
+    live_rows = s.rows[PREROLL:]
+    return {
+        "id": s.id,
+        "time": s.now,
+        "fast": s.fast,
+        "graph_score": s.graph_score(),
+        "initial_graph_score": s.initial_score,
+        "relearns": s.graph_version - 1,
+        "drift": s.last_drift,
+        "court_runs": len(s.court),
+        "judged_runs": sum(1 for e in s.court if e["verdicts"]),
+        "verdicts": tallies,
+        "incidents": {
+            "injected": sum(1 for e in s.sim.events if e.label != "background"),
+            "background": sum(1 for e in s.sim.events if e.label == "background"),
+        },
+        "outage_minutes": int(sum(r["outage"] > 0.5 for r in live_rows)),
+        "streamed_minutes": len(live_rows),
+    }
+
+
+@router.get("/scoreboard")
+def scoreboard(sid: str | None = None) -> dict[str, Any]:
+    """Published evaluation headline numbers, plus this session's live results if ``sid``."""
+    out: dict[str, Any] = {"benchmark": benchmark_scoreboard(), "session": None}
+    if sid:
+        s = _session(sid)
+        with s.lock:
+            out["session"] = session_scoreboard(s)
+    return out
