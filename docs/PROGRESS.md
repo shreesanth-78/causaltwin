@@ -9,7 +9,7 @@
 | 4 | Recommendation engine and the Correlation Trap | ✅ Complete (2026-12-02): prevented 100 % vs naive 61 % | PR #5, `phase-4-complete` (`POST /recommend`, `make eval`); decision-time isolation, incident counts and faster court in the Phase 4 cleanup PR |
 | 5 | Confidence & Drift | ✅ Complete (2026-12-02): drift 4/4 detected, 0 false alarms | PR #7, `phase-5-complete` |
 | 6 | Streaming API & Dashboard | ✅ Complete (2026-12-02): live twin + dashboard, verified end to end | PR #8, `phase-6-complete` (`/api/live/*` REST + SSE, React dashboard); multi-page dashboard rebuilt from the design (PR #9) and live backend mode (PR #10) |
-| 7 | Grounded Explanation & Scoreboard | In progress | |
+| 7 | Grounded Explanation & Scoreboard | ✅ Complete (2026-12-03): narrative grounded in session facts, scoreboard metrics with report provenance | PR #11, `phase-7-complete` (`/live/{sid}/narrative`, `/live/{sid}/refute`, `/scoreboard`, `make eval-model`) |
 | 8 | Hardening, Docs & Deploy | Not started | Docker lands here |
 | 9 | Demo & Submission | Not started | |
 
@@ -159,7 +159,7 @@
       backend / design placeholder
 - [x] Tests: backend (`test_explain.py`, `test_insights.py`) and frontend (Vitest, run in CI)
 - [x] Docs: methodology §7, evaluation (model report, provenance), README
-- [ ] CI green on PR, merged, tagged `phase-7-complete`
+- [x] CI green on PR, merged, tagged `phase-7-complete`
 
 ## Notes
 
