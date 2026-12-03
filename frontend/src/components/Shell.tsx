@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { USE_MOCK } from '../config'
 import { brand, nav, shell } from '../content'
 import type { PageId } from '../content'
+import { useApiHealth } from '../hooks'
 import { href, navigate } from '../router'
 import { Icon } from './icons'
 import type { IconName } from './icons'
@@ -81,17 +83,26 @@ function Sidebar({ active, onGuide }: { active: PageId; onGuide: () => void }) {
   )
 }
 
+const HEALTH_DOT = { ok: 'bg-emerald-500', checking: 'bg-slate-300 animate-pulse', down: 'bg-rose-500' }
+const HEALTH_TEXT = { ok: 'text-slate-600', checking: 'text-slate-400', down: 'text-rose-600' }
+
 function Header({ onGuide }: { onGuide: () => void }) {
+  const health = useApiHealth()
   return (
     <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-8 backdrop-blur">
-      <span className="flex items-center gap-2 text-xs text-slate-500">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        {shell.apiConnected}
+      <span role="status" className={`flex items-center gap-2 text-xs transition-colors duration-300 ${HEALTH_TEXT[health]}`}>
+        <span className={`h-2 w-2 rounded-full transition-colors duration-300 ${HEALTH_DOT[health]}`} />
+        {shell.api[health]}
       </span>
       <div className="flex items-center gap-3">
-        <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-sky-700">
-          {shell.mockBadge}
-        </span>
+        {USE_MOCK && (
+          <span
+            title={shell.mockHint}
+            className="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-sky-700"
+          >
+            {shell.mockBadge}
+          </span>
+        )}
         <button
           type="button"
           onClick={onGuide}
