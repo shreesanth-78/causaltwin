@@ -381,6 +381,8 @@ export const architecturePage = {
     { title: 'Mechanisms & baseline', text: 'LightGBM · XGBoost + SHAP' },
     { title: 'Ground-truth simulator', text: 'Seeded incidents and hidden interventions' },
   ],
+  links: ['REST + WebSocket', 'graph JSON', 'do() calls', 'simulated telemetry'],
+  linkHint: 'Requests flow down, results flow back up.',
   boundaryTitle: 'Narration boundary',
   boundaryText: [
     'The LLM turns selected evidence into plain language. It ',

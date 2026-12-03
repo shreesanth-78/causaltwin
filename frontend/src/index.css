@@ -35,6 +35,51 @@ html {
   animation: ct-level-high 550ms ease-in-out infinite alternate;
 }
 
+/* Architecture: data packets moving between layers. */
+@keyframes ct-packet-down {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(52px);
+    opacity: 0;
+  }
+}
+@keyframes ct-packet-up {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-52px);
+    opacity: 0;
+  }
+}
+.ct-packet-down {
+  animation: ct-packet-down 550ms ease-in-out infinite;
+}
+.ct-packet-up {
+  animation: ct-packet-up 550ms ease-in-out infinite;
+  animation-direction: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-packet-down,
+  .ct-packet-up {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
