@@ -1,48 +1,44 @@
+import { requestJson } from './http'
 import type {
   EdgeRefutation,
   EventKind,
   Header,
-  NarrativeResult,
   Lever,
+  NarrativeResult,
   RecommendResult,
   Regime,
   RelearnResult,
-  Scoreboard,
   Row,
+  Scoreboard,
   SessionState,
   WhatIfResult,
 } from './types'
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`
-    try {
-      const data = (await res.json()) as { detail?: unknown }
-      if (data.detail) detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
-    } catch {
-      /* keep the status text */
-    }
-    throw new Error(detail)
-  }
-  return (await res.json()) as T
+/** Time budgets per kind of call; learning and judging take far longer than reads. */
+export const TIMEOUTS = {
+  read: 15_000,
+  action: 30_000,
+  /** A cold full session learns the graph and model (about 1 min, more on slow machines). */
+  learn: 600_000,
+  simulate: 180_000,
+  judge: 300_000,
 }
 
+const get = <T>(path: string) => requestJson<T>(path, { timeoutMs: TIMEOUTS.read })
+const post = <T>(path: string, body: unknown, timeoutMs = TIMEOUTS.action) =>
+  requestJson<T>(path, { body, timeoutMs })
+
 export const api = {
-  levers: () => request<Lever[]>('/levers'),
-  regimes: () => request<Regime[]>('/regimes'),
+  levers: () => get<Lever[]>('/levers'),
+  regimes: () => get<Regime[]>('/regimes'),
   createSession: (fast: boolean, backgroundRate: number, seed?: number) =>
-    request<SessionState>('/live/session', { fast, seed, background_rate: backgroundRate }),
-  session: (sid: string, tail = 720) => request<SessionState>(`/live/${sid}?tail=${tail}`),
-  step: (sid: string, n: number) => request<Header & { rows: Row[] }>(`/live/${sid}/step`, { n }),
+    post<SessionState>('/live/session', { fast, seed, background_rate: backgroundRate }, TIMEOUTS.learn),
+  session: (sid: string, tail = 720) => get<SessionState>(`/live/${sid}?tail=${tail}`),
+  step: (sid: string, n: number) => post<Header & { rows: Row[] }>(`/live/${sid}/step`, { n }),
   inject: (sid: string, kind: EventKind, magnitude: number, duration: number) =>
-    request<Header>(`/live/${sid}/inject`, { kind, magnitude, duration }),
-  regime: (sid: string, shift: string | null) => request<Header>(`/live/${sid}/regime`, { shift }),
-  relearn: (sid: string, force: boolean) => request<RelearnResult>(`/live/${sid}/relearn`, { force }),
+    post<Header>(`/live/${sid}/inject`, { kind, magnitude, duration }),
+  regime: (sid: string, shift: string | null) => post<Header>(`/live/${sid}/regime`, { shift }),
+  relearn: (sid: string, force: boolean) => post<RelearnResult>(`/live/${sid}/relearn`, { force }, TIMEOUTS.learn),
   whatif: (
     sid: string,
     body: {
@@ -52,13 +48,13 @@ export const api = {
       compare_truth: boolean
       n_runs?: number
     },
-  ) => request<WhatIfResult>(`/live/${sid}/whatif`, body),
+  ) => post<WhatIfResult>(`/live/${sid}/whatif`, body, TIMEOUTS.simulate),
   recommend: (sid: string, body: { horizon: number; judge: boolean; target?: number }) =>
-    request<RecommendResult>(`/live/${sid}/recommend`, body),
-  narrative: (sid: string) => request<NarrativeResult>(`/live/${sid}/narrative`),
+    post<RecommendResult>(`/live/${sid}/recommend`, body, TIMEOUTS.judge),
+  narrative: (sid: string) => requestJson<NarrativeResult>(`/live/${sid}/narrative`, { timeoutMs: TIMEOUTS.action }),
   refute: (sid: string, source: string, target: string) =>
-    request<EdgeRefutation>(`/live/${sid}/refute`, { source, target }),
-  scoreboard: (sid?: string) => request<Scoreboard>(sid ? `/scoreboard?sid=${sid}` : '/scoreboard'),
+    post<EdgeRefutation>(`/live/${sid}/refute`, { source, target }, TIMEOUTS.judge),
+  scoreboard: (sid?: string) => get<Scoreboard>(sid ? `/scoreboard?sid=${sid}` : '/scoreboard'),
   streamUrl: (sid: string, steps: number, intervalMs: number) =>
     `/api/live/${sid}/stream?steps=${steps}&interval_ms=${intervalMs}&max_ticks=100000`,
 }

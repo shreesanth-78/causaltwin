@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 
+import ErrorBoundary from './components/ErrorBoundary'
 import Shell from './components/Shell'
 import { USE_MOCK } from './config'
 import LiveProvider from './live/LiveProvider'
@@ -40,7 +41,9 @@ function Routes() {
   const Page = PAGES[route.page]
   return (
     <Shell active={route.page}>
-      <Page key={route.page} />
+      <ErrorBoundary key={route.page}>
+        <Page />
+      </ErrorBoundary>
     </Shell>
   )
 }

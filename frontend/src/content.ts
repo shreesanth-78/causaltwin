@@ -633,6 +633,21 @@ export const insights = {
   },
 }
 
+export const errors = {
+  network: 'Cannot reach the API. Check that it is running (make api) and try again.',
+  timeout: (s: number) => `The API did not answer within ${s} s. It may still be busy; try again.`,
+  http: (status: number) => `The API returned an error (HTTP ${status}).`,
+  sessionGone: 'This session is no longer on the server (the API restarted or dropped it). Start a new session.',
+  streamLost: 'The live stream was interrupted and could not reconnect.',
+  reconnecting: (n: number, of: number) => `Stream interrupted, reconnecting (${n}/${of})…`,
+  pageTitle: 'This panel hit an error',
+  pageText: 'The rest of the dashboard still works. Reload the panel to try again.',
+  reload: 'Reload panel',
+  warming: (since: string) => `The model is warming up on the server${since}. Starting a session now waits for it.`,
+  warmFailed: (e: string) => `Warm-up failed on the server: ${e}`,
+  ready: 'The model is ready: a new session starts in seconds.',
+}
+
 /** Replace ``{n}`` in a template. */
 export function fill(template: string, n: number | string): string {
   return template.replace('{n}', String(n))
