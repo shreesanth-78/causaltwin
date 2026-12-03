@@ -10,7 +10,7 @@
 | 5 | Confidence & Drift | ✅ Complete (2026-12-02): drift 4/4 detected, 0 false alarms | PR #7, `phase-5-complete` |
 | 6 | Streaming API & Dashboard | ✅ Complete (2026-12-02): live twin + dashboard, verified end to end | PR #8, `phase-6-complete` (`/api/live/*` REST + SSE, React dashboard); multi-page dashboard rebuilt from the design (PR #9) and live backend mode (PR #10) |
 | 7 | Grounded Explanation & Scoreboard | ✅ Complete (2026-12-03): narrative grounded in session facts, scoreboard metrics with report provenance | PR #11, `phase-7-complete` (`/live/{sid}/narrative`, `/live/{sid}/refute`, `/scoreboard`, `make eval-model`) |
-| 8 | Hardening, Docs & Deploy | In progress | |
+| 8 | Hardening, Docs & Deploy | ✅ Complete (2026-12-04): Docker stack, model cache and warm-up, API and dashboard hardening, final docs | PR #13, `phase-8-complete` (`docker compose up --build`, `docs/submission-checklist.md`) |
 | 9 | Demo & Submission | Not started | |
 
 ## Phase 0 checklist
@@ -176,7 +176,7 @@
 - [x] Docs: architecture rewritten, methodology §8, evaluation quality gates, README Docker
       option, submission checklist (`docs/submission-checklist.md`); MIT `LICENSE` present
 - [x] CI: Docker job builds both images and smoke-tests the stack
-- [ ] CI green on PR, merged, tagged `phase-8-complete`
+- [x] CI green on PR, merged, tagged `phase-8-complete`
 
 ## Notes
 
