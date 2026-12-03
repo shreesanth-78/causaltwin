@@ -21,8 +21,9 @@ export const TIMEOUTS = {
   action: 30_000,
   /** A cold full session learns the graph and model (about 1 min, more on slow machines). */
   learn: 600_000,
-  simulate: 180_000,
-  judge: 300_000,
+  // Generous because a small free server can take minutes for these.
+  simulate: 600_000,
+  judge: 600_000,
 }
 
 const get = <T>(path: string) => requestJson<T>(path, { timeoutMs: TIMEOUTS.read })
@@ -48,9 +49,13 @@ export const api = {
       uncertainty: boolean
       compare_truth: boolean
       n_runs?: number
+      truth_runs?: number
     },
   ) => post<WhatIfResult>(`/live/${sid}/whatif`, body, TIMEOUTS.simulate),
-  recommend: (sid: string, body: { horizon: number; judge: boolean; target?: number }) =>
+  recommend: (
+    sid: string,
+    body: { horizon: number; judge: boolean; target?: number; n_runs?: number; judge_runs?: number },
+  ) =>
     post<RecommendResult>(`/live/${sid}/recommend`, body, TIMEOUTS.judge),
   narrative: (sid: string) => requestJson<NarrativeResult>(`/live/${sid}/narrative`, { timeoutMs: TIMEOUTS.action }),
   refute: (sid: string, source: string, target: string) =>

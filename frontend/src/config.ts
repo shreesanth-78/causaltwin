@@ -8,11 +8,19 @@ export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 /**
  * Where the API lives. Empty (the default) means the same origin: Vite proxies /api in
  * development and nginx does in Docker. A hosted build sets VITE_API_BASE to the API's own
- * origin (for example https://<user>-causaltwin.hf.space), which the API allows via CORS.
+ * origin (for example https://causaltwin-api.onrender.com), which the API allows via CORS.
  */
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
 /** True when the dashboard talks to a separately hosted API (it may need to wake up). */
 export const HOSTED_API = API_BASE !== ''
+
+/**
+ * Simulation runs per request. A hosted API on a small free instance gets fewer runs so the
+ * court and what-ifs finish in a minute or two; locally the API's defaults (20 / 10) apply.
+ */
+export const RUNS: { n_runs?: number; judge_runs?: number; truth_runs?: number } = HOSTED_API
+  ? { n_runs: 10, judge_runs: 6, truth_runs: 6 }
+  : {}
 
 /** Backend health endpoint. */
 export const HEALTH_URL = `${API_BASE}/api/health`

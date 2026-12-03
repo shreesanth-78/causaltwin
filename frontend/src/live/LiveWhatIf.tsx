@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { api } from '../api'
+import { HOSTED_API, RUNS } from '../config'
 import { Button, Card, CardHeader, SimBadge } from '../components/ui'
 import { live as copy, whatIfPage } from '../content'
 import { LABELS, num, pct } from '../format'
@@ -44,6 +45,8 @@ export default function LiveWhatIf({ initial }: { initial?: { lever: string; val
           horizon: HORIZON,
           uncertainty: interval,
           compare_truth: truth,
+          n_runs: RUNS.n_runs,
+          truth_runs: RUNS.truth_runs,
         }),
       )
     } catch (e) {
@@ -125,6 +128,7 @@ export default function LiveWhatIf({ initial }: { initial?: { lever: string; val
           <Button icon="flask" disabled={running || !lever} onClick={() => void run()} className="w-full">
             {running ? copy.whatIf.running : copy.whatIf.run}
           </Button>
+          {running && HOSTED_API && <p className="text-xs text-amber-700">{copy.whatIf.slowHint}</p>}
           {error && <p className="text-xs text-rose-600">{error}</p>}
         </div>
         <div>

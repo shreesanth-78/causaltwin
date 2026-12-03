@@ -27,7 +27,7 @@ RUN pip install --no-deps /tmp/src && rm -rf /tmp/src \
 
 COPY evaluation /app/evaluation
 
-# UID 1000 matches hosts that run containers as that user (e.g. Hugging Face Spaces).
+# A fixed non-root UID (1000), which also suits hosts that run containers as that user.
 RUN useradd --create-home --uid 1000 causaltwin \
     && mkdir -p /data/cache \
     && chown causaltwin /data/cache \
@@ -39,18 +39,20 @@ ENV EVALUATION_DIR=/app/evaluation \
     CACHE_DIR=/data/cache \
     WARMUP=none
 
-# Learn the live-session model at build time (full|fast|both|none) so a fresh container
-# serves sessions at once instead of learning on first use; the cache key includes a
-# fingerprint of the code, so a rebuilt image never reuses a stale model.
+# Learn the live-session model and its interval ensemble at build time (full|fast|both|none)
+# so a fresh container serves sessions at once instead of learning on first use; the cache
+# key includes a fingerprint of the code, so a rebuilt image never reuses a stale model.
 ARG PREBUILD_MODEL=full
 RUN case "$PREBUILD_MODEL" in \
       none) echo "no model prebuilt" ;; \
-      *) python -W ignore -c "import sys; from causaltwin.api import learned; t = learned.warm_up(sys.argv[1]); t and t.join(); print(learned.status())" "$PREBUILD_MODEL" ;; \
+      *) python -W ignore -m causaltwin.api.learned "$PREBUILD_MODEL" ;; \
     esac
 
+# Hosts such as Render pass the port in $PORT; 8000 otherwise (Docker Compose, local runs).
+ENV PORT=8000
 EXPOSE 8000
 
-HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD python -c "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+    CMD python -c "import os, sys, urllib.request; sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/api/health', timeout=4).status == 200 else 1)"
 
-CMD ["uvicorn", "causaltwin.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec uvicorn causaltwin.api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

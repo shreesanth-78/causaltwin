@@ -339,7 +339,7 @@ All routes are under `/api`; interactive docs at http://127.0.0.1:8000/docs.
 - [docs/submission-checklist.md](docs/submission-checklist.md): challenge requirements mapped
   to evidence.
 - [docs/deployment.md](docs/deployment.md): public deployment (dashboard on Vercel, API on a
-  Hugging Face Space).
+  free Render web service).
 
 ## License
 

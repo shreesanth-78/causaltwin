@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CartesianGrid, ReferenceDot, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { api } from '../api'
+import { HOSTED_API, RUNS } from '../config'
 import { Icon } from '../components/icons'
 import { Button, Card, CardHeader, Eyebrow, SimBadge } from '../components/ui'
 import { live as copy, recommendationPage } from '../content'
@@ -57,7 +58,7 @@ export default function LiveCourt() {
     setRunning(true)
     setError(null)
     try {
-      setResult(await api.recommend(header.id, { horizon: 60, judge: true }))
+      setResult(await api.recommend(header.id, { horizon: 60, judge: true, n_runs: RUNS.n_runs, judge_runs: RUNS.judge_runs }))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -86,6 +87,7 @@ export default function LiveCourt() {
             </>
           }
         />
+        {running && HOSTED_API && <p className="mt-3 text-xs text-amber-700">{copy.court.slowHint}</p>}
         {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
         {result ? (
           <div className="mt-4 grid gap-4 md:grid-cols-2">
