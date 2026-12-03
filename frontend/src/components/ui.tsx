@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { shell } from '../content'
+import { live as liveCopy, shell } from '../content'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 
@@ -36,7 +36,19 @@ export function CardHeader({
   )
 }
 
-export function SimBadge() {
+/** Data-source label: "Simulated demo data" (mock layer) or "Live backend" (FastAPI session). */
+export function SimBadge({ live = false }: { live?: boolean }) {
+  if (live) {
+    return (
+      <span
+        title={liveCopy.badgeHint}
+        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-emerald-700"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        {liveCopy.badge}
+      </span>
+    )
+  }
   return (
     <span
       title={shell.simulatedHint}
