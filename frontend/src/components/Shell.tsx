@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { USE_MOCK } from '../config'
+import { HOSTED_API, USE_MOCK } from '../config'
 import { brand, nav, shell } from '../content'
 import type { PageId } from '../content'
 import { useApiHealth } from '../hooks'
@@ -89,11 +89,13 @@ const HEALTH_TEXT = { ok: 'text-slate-600', checking: 'text-slate-400', down: 't
 
 function Header({ onGuide }: { onGuide: () => void }) {
   const { status: health } = useApiHealth()
+  // A hosted API (e.g. a free Space) sleeps when idle: 'down' then means 'waking up'.
+  const waking = HOSTED_API && health === 'down'
   return (
     <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-8 backdrop-blur">
-      <span role="status" className={`flex items-center gap-2 text-xs transition-colors duration-300 ${HEALTH_TEXT[health]}`}>
-        <span className={`h-2 w-2 rounded-full transition-colors duration-300 ${HEALTH_DOT[health]}`} />
-        {shell.api[health]}
+      <span role="status" className={`flex items-center gap-2 text-xs transition-colors duration-300 ${waking ? 'text-amber-700' : HEALTH_TEXT[health]}`}>
+        <span className={`h-2 w-2 rounded-full transition-colors duration-300 ${waking ? 'animate-pulse bg-amber-400' : HEALTH_DOT[health]}`} />
+        {waking ? shell.api.waking : shell.api[health]}
       </span>
       <div className="flex items-center gap-3">
         {!USE_MOCK && <LiveChip />}

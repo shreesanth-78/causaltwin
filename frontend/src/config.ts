@@ -5,8 +5,17 @@ import type { PageId } from './content'
 /** True when the dashboard runs on the mock data layer (set VITE_USE_MOCK=true). */
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 
-/** Backend health endpoint (proxied to FastAPI by Vite in development). */
-export const HEALTH_URL = '/api/health'
+/**
+ * Where the API lives. Empty (the default) means the same origin: Vite proxies /api in
+ * development and nginx does in Docker. A hosted build sets VITE_API_BASE to the API's own
+ * origin (for example https://<user>-causaltwin.hf.space), which the API allows via CORS.
+ */
+export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
+/** True when the dashboard talks to a separately hosted API (it may need to wake up). */
+export const HOSTED_API = API_BASE !== ''
+
+/** Backend health endpoint. */
+export const HEALTH_URL = `${API_BASE}/api/health`
 export const HEALTH_POLL_MS = 15000
 
 export type PhaseStatus = 'done' | 'in-progress' | 'planned'

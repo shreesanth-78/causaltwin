@@ -69,6 +69,7 @@ dashboard that drives it. Method details are in `methodology.md`; results in `ev
 | Native | `make api` and `make web` | API http://127.0.0.1:8000, dashboard http://localhost:5173 (Vite proxies `/api`) |
 | Native, mock only | `VITE_USE_MOCK=true` in `frontend/.env.development.local`, then `make web` | dashboard only, no API |
 | Docker | `docker compose up --build` (or `make docker-up`) | dashboard http://localhost:8080 (nginx proxies `/api`), API http://localhost:8000 |
+| Public | dashboard on Vercel (`VITE_API_BASE` = the API origin), API on a Hugging Face Docker Space; see `deployment.md` | `https://<project>.vercel.app` |
 
 **Docker images.**
 
@@ -95,6 +96,9 @@ dashboard that drives it. Method details are in `methodology.md`; results in `ev
 | `EVALUATION_DIR` | `<repo>/evaluation` (`/app/evaluation` in Docker) | reports read by `/api/scoreboard` |
 | `CORS_ORIGINS` | Vite dev URLs | allowed browser origins (JSON list) |
 | `VITE_USE_MOCK` (frontend) | unset (live) | `true` for the offline mock data layer |
+| `VITE_API_BASE` (frontend) | empty (same origin) | absolute API origin for a separately hosted API |
+| `CORS_ORIGIN_REGEX` | empty | extra allowed origins as a regular expression |
+| `PREBUILD_MODEL` (image build arg) | `full` | learn the model into the image: `full`, `fast`, `both` or `none` |
 
 ## Quality gates
 

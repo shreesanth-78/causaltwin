@@ -59,6 +59,7 @@ export const shell = {
     ok: 'API connected',
     checking: 'Checking API…',
     down: 'API unreachable',
+    waking: 'Server waking up…',
   },
   mockBadge: 'Mock data',
   mockHint: 'VITE_USE_MOCK=true: figures come from the mock data layer.',
@@ -514,6 +515,7 @@ export const live = {
   start: 'Start session',
   starting: 'Learning the causal twin…',
   apiDown: 'The API is unreachable. Start it (make api, or docker compose up), then try again.',
+  apiWaking: 'The CausalTwin server sleeps when nobody has used it for a while and is waking up now. This takes one to two minutes; this page reconnects by itself.',
   chip: (clock: string, regime: string, version: number) => `${clock} · ${regime} · graph v${version}`,
   baseRegime: 'base regime',
   newSession: 'New session',
@@ -642,6 +644,7 @@ export const insights = {
 
 export const errors = {
   network: 'Cannot reach the API. Check that it is running (make api, or docker compose up) and try again.',
+  networkHosted: 'The CausalTwin server is waking up or briefly unreachable. Give it a minute and try again.',
   timeout: (s: number) => `The API did not answer within ${s} s. It may still be busy; try again.`,
   http: (status: number) => `The API returned an error (HTTP ${status}).`,
   sessionGone: 'This session is no longer on the server (the API restarted or dropped it). Start a new session.',

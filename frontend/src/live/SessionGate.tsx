@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import { Icon } from '../components/icons'
 import { Button, Card, Eyebrow } from '../components/ui'
+import { HOSTED_API } from '../config'
 import { errors as errorCopy, live as copy } from '../content'
 import { useApiHealth } from '../hooks'
 import { useLiveSession } from './context'
@@ -58,7 +59,9 @@ export default function SessionGate({ children }: { children: ReactNode }) {
         {busy ? copy.starting : copy.start}
       </Button>
       {busy && <div className="mt-4 h-1 w-64 overflow-hidden rounded-full bg-slate-100"><div className="h-1 w-1/3 animate-pulse rounded-full bg-indigo-500" /></div>}
-      {health === 'down' && <p className="mt-4 text-sm text-rose-600">{copy.apiDown}</p>}
+      {health === 'down' && (
+        <p className={`mt-4 text-sm ${HOSTED_API ? 'text-amber-700' : 'text-rose-600'}`}>{HOSTED_API ? copy.apiWaking : copy.apiDown}</p>
+      )}
       {session.error && <p className="mt-4 text-sm text-rose-600">{session.error}</p>}
     </Card>
   )
