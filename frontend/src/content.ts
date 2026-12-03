@@ -202,6 +202,14 @@ export const problem = {
   diagramTitle: 'Observe vs. do(CPU)',
   modes: { observe: 'Observe', intervene: 'Intervene' },
   nodes: { traffic: 'Traffic', cpu: 'CPU', outage: 'Outage' },
+  levels: { moving: 'Moves with traffic', forced: 'Forced low', high: 'Still high' },
+  cut: 'do(CPU)',
+  trapTitle: 'Why predictive models fall into this trap',
+  trap: [
+    'They learn co-movement, not mechanism: CPU rises with outages because traffic drives both.',
+    "Feature importance ranks predictors, not levers: it explains the model's forecast, not what changes when you act.",
+    'Training data rarely contains the intervention: the model never sees CPU forced down while traffic stays high.',
+  ],
   observeNote:
     'Traffic raises both CPU and outage. CPU and outage move together, so a predictive model may incorrectly choose CPU as the fix.',
   interveneNote:

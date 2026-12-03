@@ -11,6 +11,30 @@ html {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The Problem diagram: CPU and outage levels moving together, or outage held high. */
+@keyframes ct-level-move {
+  from {
+    transform: scaleX(0.35);
+  }
+  to {
+    transform: scaleX(0.9);
+  }
+}
+@keyframes ct-level-high {
+  from {
+    transform: scaleX(0.82);
+  }
+  to {
+    transform: scaleX(0.95);
+  }
+}
+.ct-level-move {
+  animation: ct-level-move 550ms ease-in-out infinite alternate;
+}
+.ct-level-high {
+  animation: ct-level-high 550ms ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
