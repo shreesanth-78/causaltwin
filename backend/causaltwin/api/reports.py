@@ -56,11 +56,134 @@ def benchmark_edge_confidence(seed: int) -> dict[tuple[str, str], dict[str, Any]
     return out
 
 
+REPORTS = ("model_report", "court_report", "confidence_report")
+
+
+def _metric(
+    id_: str, label: str, value: Any, display: str, file: str, field: str, detail: str = ""
+) -> dict[str, Any]:
+    return {
+        "id": id_,
+        "label": label,
+        "value": value,
+        "display": display,
+        "detail": detail,
+        "source": {"file": f"evaluation/{file}.json", "field": field},
+    }
+
+
+def _pct(x: float) -> str:
+    return f"{round(x * 100)}%"
+
+
+def headline_metrics(
+    model: dict[str, Any] | None, court: dict[str, Any] | None, conf: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """Evaluated headline numbers, each with the report file and field it was read from."""
+    out: list[dict[str, Any]] = []
+    if model:
+        d, w = model["discovery"], model["whatif"]
+        out.append(
+            _metric(
+                "graph_f1",
+                "Graph F1",
+                d["f1"],
+                f"{d['f1']:.2f}",
+                "model_report",
+                "discovery.f1",
+                f"precision {d['precision']:.2f}, recall {d['recall']:.2f}",
+            )
+        )
+        out.append(
+            _metric(
+                "whatif_direction",
+                "What-if direction accuracy",
+                w["direction_accuracy"],
+                f"{w['direction_accuracy']:.2f}",
+                "model_report",
+                "whatif.direction_accuracy",
+                f"{w['n_correct']}/{w['n_cases']} cases",
+            )
+        )
+    if court:
+        c, n = court["overall"]["causal"], court["overall"]["naive"]
+        out.append(
+            _metric(
+                "causal_prevention",
+                "Causal prevention rate",
+                c["prevention_rate"],
+                _pct(c["prevention_rate"]),
+                "court_report",
+                "overall.causal.prevention_rate",
+                f"trap rate {_pct(c['trap_rate'])}",
+            )
+        )
+        out.append(
+            _metric(
+                "naive_prevention",
+                "Naive prevention rate",
+                n["prevention_rate"],
+                _pct(n["prevention_rate"]),
+                "court_report",
+                "overall.naive.prevention_rate",
+                f"trap rate {_pct(n['trap_rate'])}",
+            )
+        )
+        out.append(
+            _metric(
+                "incidents",
+                "Incidents evaluated",
+                court["evaluated_incidents"],
+                f"{court['evaluated_incidents']}/{court['total_incidents']}",
+                "court_report",
+                "evaluated_incidents",
+                f"{court['no_incident_count']} no_incident",
+            )
+        )
+    if conf:
+        drift = conf["drift"]
+        runs = len(drift.get("runs", [])) // 2 or drift["detected"]
+        out.append(
+            _metric(
+                "drift_detected",
+                "Drift detected",
+                drift["detected"],
+                f"{drift['detected']}/{runs}",
+                "confidence_report",
+                "drift.detected",
+                f"{drift['false_alarms']} false alarms",
+            )
+        )
+        out.append(
+            _metric(
+                "drift_relearn_f1",
+                "Graph F1 after a regime shift",
+                drift["mean_new_f1_after"],
+                f"{drift['mean_old_f1_after']:.2f} → {drift['mean_new_f1_after']:.2f}",
+                "confidence_report",
+                "drift.mean_old_f1_after, drift.mean_new_f1_after",
+                "stale graph → re-learned graph",
+            )
+        )
+    return out
+
+
 def benchmark_scoreboard() -> dict[str, Any]:
-    """Headline numbers from the court and confidence reports (``None`` parts if missing)."""
+    """Evaluated headline metrics with provenance, plus the court and confidence detail.
+
+    Any report that is missing or unreadable is listed in ``missing`` and its metrics are
+    left out rather than replaced by placeholders.
+    """
+    model = load_report("model_report")
     court = load_report("court_report")
     conf = load_report("confidence_report")
-    out: dict[str, Any] = {"court": None, "confidence": None}
+    loaded = {"model_report": model, "court_report": court, "confidence_report": conf}
+    out: dict[str, Any] = {
+        "metrics": headline_metrics(model, court, conf),
+        "missing": [f"evaluation/{n}.json" for n, r in loaded.items() if not r],
+        "court": None,
+        "confidence": None,
+    }
     if court:
         keep = (
             "prevention_rate",

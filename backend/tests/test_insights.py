@@ -40,7 +40,9 @@ def test_benchmark_edge_confidence_matches_report_seed():
 def test_reports_missing_directory_degrades_to_none(monkeypatch, tmp_path):
     monkeypatch.setattr(reports, "evaluation_dir", lambda: tmp_path)
     assert reports.load_report("court_report") is None
-    assert reports.benchmark_scoreboard() == {"court": None, "confidence": None}
+    board = reports.benchmark_scoreboard()
+    assert board["metrics"] == [] and board["court"] is None and board["confidence"] is None
+    assert board["missing"] == [f"evaluation/{n}.json" for n in reports.REPORTS]
     assert reports.benchmark_edge_confidence(42) == {}
 
 
@@ -127,3 +129,30 @@ def test_narrative_llm_mode_without_keys_falls_back(sid, monkeypatch):
     out = client.get(f"/api/live/{sid}/narrative").json()
     assert out["requested_mode"] == "llm" and out["mode"] == "mock"
     assert "not all set" in out["fallback_reason"] and out["grounding"]["grounded"]
+
+
+def _field(report: dict, path: str):
+    for key in path.split("."):
+        report = report[key]
+    return report
+
+
+def test_scoreboard_metrics_trace_to_their_report_fields():
+    board = client.get("/api/scoreboard").json()["benchmark"]
+    assert board["missing"] == []
+    by_id = {m["id"]: m for m in board["metrics"]}
+    assert {k: by_id[k]["display"] for k in by_id} == {
+        "graph_f1": "0.70",
+        "whatif_direction": "0.79",
+        "causal_prevention": "100%",
+        "naive_prevention": "61%",
+        "incidents": "36/40",
+        "drift_detected": "4/4",
+        "drift_relearn_f1": "0.65 → 0.76",
+    }
+    assert by_id["incidents"]["detail"] == "4 no_incident"
+    for m in board["metrics"]:
+        name = m["source"]["file"].removeprefix("evaluation/").removesuffix(".json")
+        report = reports.load_report(name)
+        first_field = m["source"]["field"].split(",")[-1].strip()
+        assert _field(report, first_field) == m["value"], m["id"]

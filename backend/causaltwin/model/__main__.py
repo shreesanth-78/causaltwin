@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> None:
         },
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"report: {args.out}  ({time.perf_counter() - t0:.0f}s)")
 
 
