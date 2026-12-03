@@ -36,6 +36,29 @@ export type DriftStatus = {
 
 export type GraphNode = { id: string; role: 'event' | 'metric' | 'outcome' }
 
+export type RefutationTest = {
+  name: string
+  new_effect: number | null
+  p_value: number | null
+  passed: boolean | null
+  note: string
+}
+
+export type EdgeRefutation = {
+  source: string
+  target: string
+  lag: number
+  estimate: number | null
+  common_causes: string[]
+  n_rows: number
+  verdict: 'robust' | 'fragile' | 'inconclusive'
+  reason: string
+  tests: RefutationTest[]
+  /** 'live': refuted on this session's data; 'confidence_report': from the evaluation. */
+  source_of_result: 'live' | 'confidence_report'
+  graph_version?: number
+}
+
 export type GraphEdge = {
   source: string
   target: string
@@ -43,9 +66,68 @@ export type GraphEdge = {
   support: number
   kind: 'directed' | 'undirected'
   status: 'kept' | 'added' | 'removed' | 'retained'
+  confidence?: 'high' | 'medium' | 'low'
+  /** 'bootstrap': from the evaluation's resampling; 'window_support': share of windows. */
+  confidence_basis?: 'bootstrap' | 'window_support'
+  stability?: number
+  direction_agreement?: number | null
+  refutation?: EdgeRefutation | null
+  in_truth?: boolean
 }
 
-export type GraphView = { version: number; nodes: GraphNode[]; edges: GraphEdge[] }
+export type GraphScore = { f1: number; precision: number; recall: number; shd: number; regime: string | null }
+
+export type GraphView = { version: number; nodes: GraphNode[]; edges: GraphEdge[]; score?: GraphScore }
+
+export type NarrativeSection = { title: string; text: string }
+
+export type Grounding = {
+  grounded: boolean
+  numbers_checked: number
+  unsupported_numbers: string[]
+  unsupported_terms: string[]
+}
+
+export type NarrativeResult = {
+  time: number
+  mode: 'mock' | 'llm'
+  requested_mode: 'mock' | 'llm'
+  fallback_reason: string | null
+  headline: string
+  severity: 'ok' | 'warning' | 'critical'
+  sections: NarrativeSection[]
+  grounding: Grounding
+  facts: { paths: string[][]; clock: string } & Record<string, unknown>
+}
+
+export type ScoreMetric = {
+  id: string
+  label: string
+  value: number
+  display: string
+  detail: string
+  source: { file: string; field: string }
+}
+
+export type SessionScore = {
+  id: string
+  time: number
+  fast: boolean
+  graph_score: GraphScore
+  initial_graph_score: GraphScore | null
+  relearns: number
+  court_runs: number
+  judged_runs: number
+  verdicts: Record<string, Record<string, number>>
+  incidents: { injected: number; background: number }
+  outage_minutes: number
+  streamed_minutes: number
+}
+
+export type Scoreboard = {
+  benchmark: { metrics: ScoreMetric[]; missing: string[] } & Record<string, unknown>
+  session: SessionScore | null
+}
 
 export type Header = {
   id: string

@@ -41,6 +41,7 @@ web:
 
 test:
 	cd backend && "$(PY)" -m pytest -q
+	cd frontend && npm test
 
 lint:
 	cd backend && "$(PY)" -m ruff check . && "$(PY)" -m ruff format --check .

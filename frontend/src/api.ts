@@ -1,10 +1,13 @@
 import type {
+  EdgeRefutation,
   EventKind,
   Header,
+  NarrativeResult,
   Lever,
   RecommendResult,
   Regime,
   RelearnResult,
+  Scoreboard,
   Row,
   SessionState,
   WhatIfResult,
@@ -52,6 +55,10 @@ export const api = {
   ) => request<WhatIfResult>(`/live/${sid}/whatif`, body),
   recommend: (sid: string, body: { horizon: number; judge: boolean; target?: number }) =>
     request<RecommendResult>(`/live/${sid}/recommend`, body),
+  narrative: (sid: string) => request<NarrativeResult>(`/live/${sid}/narrative`),
+  refute: (sid: string, source: string, target: string) =>
+    request<EdgeRefutation>(`/live/${sid}/refute`, { source, target }),
+  scoreboard: (sid?: string) => request<Scoreboard>(sid ? `/scoreboard?sid=${sid}` : '/scoreboard'),
   streamUrl: (sid: string, steps: number, intervalMs: number) =>
     `/api/live/${sid}/stream?steps=${steps}&interval_ms=${intervalMs}&max_ticks=100000`,
 }
