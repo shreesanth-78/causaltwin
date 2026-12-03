@@ -3,7 +3,9 @@ import type { IconName } from '../components/icons'
 import { Logo } from '../components/Shell'
 import { PROJECT } from '../config'
 import { brand, landing, overview } from '../content'
-import { court, scoreboard } from '../mock'
+import { SimBadge } from '../components/ui'
+import { useHeadline } from '../evaluated'
+import { court } from '../mock'
 import { href, navigate } from '../router'
 
 const pct = (p: number) => `${Math.round(p * 100)}%`
@@ -21,6 +23,8 @@ function OrbitTile({ icon, label, color, className }: { icon: IconName; label: s
 
 export default function Landing() {
   const [a, b, c, d] = landing.headline
+  const headline = useHeadline()
+  const evaluated = headline.source === 'evaluated'
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50 text-slate-900">
       <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-sky-400 to-teal-400" />
@@ -93,9 +97,19 @@ export default function Landing() {
       <section className="relative mx-auto max-w-7xl px-10 pb-16">
         <div className="grid gap-5 md:grid-cols-3">
           {[
-            { value: String(court.incidents), label: landing.stats.incidents, tone: 'text-indigo-600' },
-            { value: `${pct(court.causal.successRate)} vs ${pct(court.naive.successRate)}`, label: landing.stats.success, tone: 'text-emerald-600' },
-            { value: scoreboard.graphF1.toFixed(2), label: landing.stats.f1, tone: 'text-sky-600' },
+            {
+              value: String(headline.totalIncidents),
+              label: evaluated && headline.noIncident !== null
+                ? landing.stats.incidentsEvaluated(headline.evaluatedIncidents, headline.noIncident)
+                : landing.stats.incidents,
+              tone: 'text-indigo-600',
+            },
+            {
+              value: `${pct(headline.causalPrevention)} vs ${pct(headline.naivePrevention)}`,
+              label: evaluated ? landing.stats.successEvaluated : landing.stats.success,
+              tone: 'text-emerald-600',
+            },
+            { value: headline.graphF1.toFixed(2), label: landing.stats.f1, tone: 'text-sky-600' },
           ].map((s) => (
             <div key={s.label} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className={`text-4xl font-bold tabular-nums ${s.tone}`}>{s.value}</div>
@@ -103,7 +117,10 @@ export default function Landing() {
             </div>
           ))}
         </div>
-        <p className="mt-3 text-xs text-slate-400">{landing.simulated}</p>
+        <div className="mt-3 flex items-center gap-2 text-xs text-slate-400">
+          <SimBadge kind={evaluated ? 'evaluated' : 'placeholder'} />
+          {evaluated ? landing.evaluated : landing.simulated}
+        </div>
 
         <div className="mt-10 grid items-center gap-8 rounded-3xl border border-orange-100 bg-gradient-to-br from-orange-50 via-white to-emerald-50 p-8 lg:grid-cols-[1.2fr_1fr]">
           <div>

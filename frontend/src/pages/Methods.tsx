@@ -1,7 +1,6 @@
 import { Icon } from '../components/icons'
 import { Banner, Card, CardHeader, LinkTile } from '../components/ui'
-import { banners, fill, methodsPage as copy } from '../content'
-import { INCIDENTS } from '../mock'
+import { banners, methodsPage as copy } from '../content'
 import { href } from '../router'
 
 export default function Methods() {
@@ -13,7 +12,7 @@ export default function Methods() {
           <Card key={m.tag} className="min-h-[260px] p-6">
             <div className="font-mono text-[11px] uppercase text-indigo-500">{m.tag}</div>
             <h2 className="mt-4 text-lg font-semibold">{m.title}</h2>
-            <p className="mt-3 text-[15px] leading-relaxed text-slate-600">{fill(m.text, INCIDENTS)}</p>
+            <p className="mt-3 text-[15px] leading-relaxed text-slate-600">{m.text}</p>
           </Card>
         ))}
       </div>

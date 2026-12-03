@@ -1,4 +1,4 @@
-import { Component } from 'react'
+import { Component, Fragment } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 
 import { errors as copy } from '../content'
@@ -19,7 +19,8 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, St
   }
 
   render() {
-    if (!this.state.error) return <div key={this.state.attempt}>{this.props.children}</div>
+    // A keyed fragment (not a wrapper element) keeps the page's own layout spacing intact.
+    if (!this.state.error) return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>
     return (
       <section role="alert" className="rounded-2xl border border-rose-200 bg-rose-50/60 p-6">
         <div className="flex items-center gap-3">

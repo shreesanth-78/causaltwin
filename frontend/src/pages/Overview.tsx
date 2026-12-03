@@ -5,6 +5,8 @@ import { Icon } from '../components/icons'
 import { Banner, Button, Card, Eyebrow, SimBadge } from '../components/ui'
 import { banners, fill, overview } from '../content'
 import { usePrefersReducedMotion } from '../hooks'
+import { useHeadline } from '../evaluated'
+import type { Headline } from '../evaluated'
 import { court, courtCurve, courtTimeline } from '../mock'
 import { navigate } from '../router'
 
@@ -83,7 +85,7 @@ function OutageChart({ tone, after, run }: { tone: 'naive' | 'causal'; after: nu
   )
 }
 
-function Side({ tone, run }: { tone: 'naive' | 'causal'; run: number }) {
+function Side({ tone, run, headline }: { tone: 'naive' | 'causal'; run: number; headline: Headline }) {
   const naive = tone === 'naive'
   const fix = naive ? court.naive : court.causal
   const t = TONE[tone]
@@ -109,14 +111,20 @@ function Side({ tone, run }: { tone: 'naive' | 'causal'; run: number }) {
       <div className="mt-4 rounded-xl border border-slate-200 bg-white/80 px-2 pt-2">
         <div className="flex justify-between px-2 text-[10px] text-slate-400">
           <span className="uppercase tracking-wider">{overview.chartY}</span>
-          <span className="font-medium text-slate-500">{overview.caption(court.incidents)}</span>
+          <span className="font-medium text-slate-500">
+            {headline.source === 'evaluated' ? overview.illustrative : overview.caption(court.incidents)}
+          </span>
         </div>
         <OutageChart tone={tone} after={fix.risk} run={run} />
         <div className="pb-2 text-center text-[10px] text-slate-400">{overview.chartX}</div>
       </div>
       <div className="mt-4 flex items-end justify-between border-t border-slate-200 pt-4">
-        <Eyebrow className="text-slate-500">{overview.successRate}</Eyebrow>
-        <span className={`text-2xl font-semibold tabular-nums ${t.text}`}>{pct(fix.successRate)}</span>
+        <Eyebrow className="text-slate-500">
+          {headline.source === 'evaluated' ? overview.preventedRate(headline.evaluatedIncidents) : overview.successRate}
+        </Eyebrow>
+        <span className={`text-2xl font-semibold tabular-nums ${t.text}`}>
+          {pct(naive ? headline.naivePrevention : headline.causalPrevention)}
+        </span>
       </div>
     </div>
   )
@@ -124,10 +132,11 @@ function Side({ tone, run }: { tone: 'naive' | 'causal'; run: number }) {
 
 export default function Overview() {
   const [run, setRun] = useState(0)
+  const headline = useHeadline()
   const b = banners.overview
   return (
     <>
-      <Banner eyebrow={b.eyebrow} title={b.title} subtitle={fill(b.subtitle, court.incidents)} />
+      <Banner eyebrow={b.eyebrow} title={b.title} subtitle={fill(b.subtitle, headline.totalIncidents)} />
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
           <div className="flex items-center gap-3">
@@ -140,6 +149,7 @@ export default function Overview() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {headline.source === 'evaluated' && <SimBadge kind="evaluated" />}
             <SimBadge />
             <Button icon="sparkles" onClick={() => setRun((r) => r + 1)}>
               {overview.rerun}
@@ -147,8 +157,8 @@ export default function Overview() {
           </div>
         </div>
         <div className="grid md:grid-cols-2 md:divide-x md:divide-slate-200">
-          <Side tone="naive" run={run} />
-          <Side tone="causal" run={run} />
+          <Side tone="naive" run={run} headline={headline} />
+          <Side tone="causal" run={run} headline={headline} />
         </div>
       </Card>
       <div className="grid gap-4 md:grid-cols-3">
@@ -161,8 +171,10 @@ export default function Overview() {
         ))}
         <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5">
           <Eyebrow>{overview.evidenceEyebrow}</Eyebrow>
-          <div className="mt-2 text-2xl font-semibold tabular-nums text-indigo-700">{court.incidents}</div>
-          <p className="mt-1 text-sm text-slate-500">{overview.evidenceText}</p>
+          <div className="mt-2 text-2xl font-semibold tabular-nums text-indigo-700">{headline.totalIncidents}</div>
+          <p className="mt-1 text-sm text-slate-500">
+            {headline.source === 'evaluated' ? overview.evidenceEvaluated(headline.evaluatedIncidents) : overview.evidenceText}
+          </p>
         </div>
       </div>
       <Card className="p-6">

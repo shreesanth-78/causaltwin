@@ -178,8 +178,11 @@ dashboard fall into three groups, and each is labelled:
 | **Live backend** | the running session (`/api/live/*`) | telemetry, the learned graph, what-if, court verdicts, the grounded narrative, refutations |
 | **Simulated · design placeholder** | `frontend/src/mock` | 147 incidents, 89 % vs 31 % success, graph F1 0.91, precision 0.94, recall 0.89, prediction error 0.038, what-if 71 % → 68 % / 12 % |
 
-The design placeholders are illustrative numbers from the dashboard design. They are not
-measurements, and they are shown only in mock mode or on pages without a live counterpart.
+The design placeholders are illustrative numbers from the dashboard design, not
+measurements. The landing page and the Overview show the evaluated figures whenever the API
+is reachable, in both modes, and fall back to the labelled placeholders only when it is not.
+The illustrative incident curves on the Overview and the mock what-if and recommendation
+examples stay placeholders and are labelled as such.
 
 The narrative has its own check: every number and variable it contains must trace back to
 the session facts (methodology §7.3). The endpoint reports the result, and the dashboard
