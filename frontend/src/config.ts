@@ -16,40 +16,43 @@ export type PhaseStatus = 'done' | 'in-progress' | 'planned'
  * the Roadmap page renders straight from this array.
  */
 export const PHASES: { id: number; name: string; status: PhaseStatus }[] = [
-  { id: 0, name: 'Setup', status: 'planned' },
-  { id: 1, name: 'Simulator and ground truth', status: 'planned' },
-  { id: 2, name: 'Causal discovery', status: 'planned' },
-  { id: 3, name: 'Structural model and what-if', status: 'planned' },
-  { id: 4, name: 'Recommendation and Correlation Trap', status: 'planned' },
-  { id: 5, name: 'Confidence and drift', status: 'planned' },
-  { id: 6, name: 'API and dashboard', status: 'in-progress' },
-  { id: 7, name: 'Explanation and scoreboard', status: 'planned' },
-  { id: 8, name: 'Hardening and deploy', status: 'planned' },
-  { id: 9, name: 'Demo and submission', status: 'planned' },
+  { id: 0, name: 'Setup', status: 'done' },
+  { id: 1, name: 'Simulator and ground truth', status: 'done' },
+  { id: 2, name: 'Causal discovery', status: 'done' },
+  { id: 3, name: 'Structural model and what-if', status: 'done' },
+  { id: 4, name: 'Recommendation and Correlation Trap', status: 'done' },
+  { id: 5, name: 'Confidence and drift', status: 'done' },
+  { id: 6, name: 'API and dashboard', status: 'done' },
+  { id: 7, name: 'Explanation and scoreboard', status: 'done' },
+  { id: 8, name: 'Hardening and deploy', status: 'done' },
+  { id: 9, name: 'Demo and submission', status: 'in-progress' },
 ]
 
 export type RequirementStatus = 'simulated' | 'live' | 'planned'
 
-/** Requirement coverage: status and the page that shows each item (labels in content.ts). */
+/**
+ * Requirement coverage: status and the page that shows each item (labels in content.ts).
+ * 'live' = served by the backend in live mode (the same pages show labelled mock data in mock mode).
+ */
 export const REQUIREMENTS: {
   official: { id: string; page: PageId; status: RequirementStatus }[]
   outputs: { id: string; page: PageId; status: RequirementStatus }[]
 } = {
   official: [
-    { id: 'ingest', page: 'telemetry', status: 'simulated' },
-    { id: 'discover', page: 'graph', status: 'simulated' },
-    { id: 'separate', page: 'problem', status: 'simulated' },
-    { id: 'simulate', page: 'what-if', status: 'simulated' },
-    { id: 'predict', page: 'what-if', status: 'simulated' },
-    { id: 'recommend', page: 'recommendation', status: 'simulated' },
+    { id: 'ingest', page: 'telemetry', status: 'live' },
+    { id: 'discover', page: 'graph', status: 'live' },
+    { id: 'separate', page: 'recommendation', status: 'live' },
+    { id: 'simulate', page: 'what-if', status: 'live' },
+    { id: 'predict', page: 'what-if', status: 'live' },
+    { id: 'recommend', page: 'recommendation', status: 'live' },
   ],
   outputs: [
-    { id: 'engine', page: 'how', status: 'simulated' },
-    { id: 'graph', page: 'graph', status: 'simulated' },
-    { id: 'whatif', page: 'what-if', status: 'simulated' },
-    { id: 'recommendation', page: 'recommendation', status: 'simulated' },
-    { id: 'confidence', page: 'results', status: 'simulated' },
-    { id: 'dataset', page: 'telemetry', status: 'simulated' },
+    { id: 'engine', page: 'results', status: 'live' },
+    { id: 'graph', page: 'graph', status: 'live' },
+    { id: 'whatif', page: 'what-if', status: 'live' },
+    { id: 'recommendation', page: 'recommendation', status: 'live' },
+    { id: 'confidence', page: 'results', status: 'live' },
+    { id: 'dataset', page: 'telemetry', status: 'live' },
   ],
 }
 
