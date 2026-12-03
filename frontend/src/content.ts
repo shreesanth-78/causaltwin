@@ -1,0 +1,375 @@
+/** All user-facing copy for the dashboard. Figures come from src/mock, not from here. */
+
+export type PageId =
+  | 'overview'
+  | 'problem'
+  | 'how'
+  | 'graph'
+  | 'telemetry'
+  | 'what-if'
+  | 'recommendation'
+  | 'results'
+  | 'requirements'
+  | 'architecture'
+  | 'methods'
+  | 'roadmap'
+
+export const brand = {
+  first: 'Causal',
+  second: 'Twin',
+  tagline: 'Intervention intelligence',
+  cluster: 'Cluster 07',
+}
+
+export const nav: { group: string; items: { id: PageId; label: string }[] }[] = [
+  {
+    group: 'Workspace',
+    items: [
+      { id: 'overview', label: 'Overview' },
+      { id: 'problem', label: 'The Problem' },
+      { id: 'how', label: 'How It Works' },
+      { id: 'graph', label: 'Causal Graph' },
+      { id: 'telemetry', label: 'Live Telemetry' },
+      { id: 'what-if', label: 'What-If' },
+      { id: 'recommendation', label: 'Recommendation' },
+      { id: 'results', label: 'Confidence & Results' },
+      { id: 'requirements', label: 'Requirements' },
+      { id: 'architecture', label: 'Architecture' },
+      { id: 'methods', label: 'Methods & Limits' },
+      { id: 'roadmap', label: 'Roadmap' },
+    ],
+  },
+]
+
+export const shell = {
+  walkthroughTitle: 'Need a walkthrough?',
+  walkthroughAction: 'Launch guided demo',
+  guidedDemo: 'Guided Demo',
+  apiConnected: 'API connected',
+  mockBadge: 'Mock',
+  simulated: 'Simulated demo data',
+  simulatedHint: 'Figures on this page come from the mock data layer, not a live cluster.',
+  help: 'Help',
+  helpText:
+    'Every figure in this demo is simulated. Use the sidebar to move between pages, or start the guided demo.',
+  guideStep: (i: number, n: number) => `Guided demo · step ${i} of ${n}`,
+  guideNext: 'Next',
+  guideExit: 'Exit',
+}
+
+export const banners: Record<PageId, { eyebrow: string; title: string; subtitle: string }> = {
+  overview: {
+    eyebrow: 'Overview · Intervention Court',
+    title: 'Find the cause. Change the outcome.',
+    subtitle: 'Put a predictive fix and a causal intervention on trial against {n} historical incidents.',
+  },
+  problem: {
+    eyebrow: 'Challenge framing',
+    title: 'The problem: prediction is not prevention',
+    subtitle: 'A signal can predict failure perfectly and still be the wrong thing to change.',
+  },
+  how: {
+    eyebrow: 'Causal workflow',
+    title: 'How CausalTwin works',
+    subtitle: 'Seven auditable stages turn telemetry into an evaluated intervention, not a black-box guess.',
+  },
+  graph: {
+    eyebrow: 'Structure learning',
+    title: 'Dynamic causal graph',
+    subtitle: 'See how failures propagate through the cluster, and how the structure changes under drift.',
+  },
+  telemetry: {
+    eyebrow: 'Real-time observability',
+    title: 'Live telemetry',
+    subtitle: 'Track streaming system signals, incidents, and changing outage risk in one focused view.',
+  },
+  'what-if': {
+    eyebrow: 'Intervention lab',
+    title: 'What-If Simulator',
+    subtitle: 'Change controllable variables and estimate the causal effect before touching production.',
+  },
+  recommendation: {
+    eyebrow: 'Decision support',
+    title: 'Recommendation & Pareto frontier',
+    subtitle: 'Choose the lowest-cost stable intervention that meets the target outage risk.',
+  },
+  results: {
+    eyebrow: 'Evidence & communication',
+    title: 'Confidence, results & narrative',
+    subtitle: 'Validate the learned structure, measure outcomes, and translate the incident into plain language.',
+  },
+  requirements: {
+    eyebrow: 'Traceability',
+    title: 'Requirements coverage',
+    subtitle: 'A direct map from the challenge brief to working evidence in this demo.',
+  },
+  architecture: {
+    eyebrow: 'Technical design',
+    title: 'Architecture & technology stack',
+    subtitle: 'A clean separation between the experience layer, API, causal decisions, evaluation, and narration.',
+  },
+  methods: {
+    eyebrow: 'Evidence quality',
+    title: 'Methodology & limits',
+    subtitle: 'What supports the causal claims, how confidence is measured, and what remains uncertain.',
+  },
+  roadmap: {
+    eyebrow: 'Delivery plan',
+    title: 'Roadmap',
+    subtitle: 'A transparent view of the build phases and the path toward live-cluster validation.',
+  },
+}
+
+export const levers: Record<string, string> = {
+  traffic: 'Traffic RPS',
+  cpu: 'CPU',
+  cache: 'Cache hit ratio',
+  db_pool: 'DB pool usage',
+  retry: 'Retry rate',
+}
+
+export const nodeLabels: Record<string, string> = {
+  traffic: 'Traffic',
+  deploy: 'Deploy window',
+  cpu: 'CPU',
+  cache: 'Cache hit ratio',
+  db_pool: 'DB pool',
+  queue: 'Queue depth',
+  p99: 'P99 latency',
+  retry: 'Retry rate',
+  outage: 'Outage',
+}
+
+export const landing = {
+  pill: 'Causal AI for cloud systems',
+  headline: ["Don't just predict", 'failure.', 'Change the', 'outcome.'],
+  lead: 'Learn why your microservices cluster fails, simulate interventions, and find the smallest fix that actually works.',
+  cta: 'Get Started',
+  ctaNote: 'Live digital twin · No setup required',
+  steps: ['Observe', 'Explain', 'Intervene'],
+  orbit: { core: 'Causal core', services: 'Services', database: 'Database', signals: 'Signals', causality: 'Causality' },
+}
+
+export const overview = {
+  courtEyebrow: 'Intervention Court',
+  courtTitle: 'Correlation stands trial',
+  rerun: 'Re-run',
+  naiveLabel: 'Naive predictive fix',
+  naiveTag: 'Naive',
+  naiveAction: (change: number) => `Reduce CPU by ${Math.abs(change)}%`,
+  naiveWhy: 'Correlated with outages, but not on the causal path.',
+  causalLabel: 'CausalTwin fix',
+  causalTag: 'Causal',
+  causalAction: (change: number) => `Reduce DB pool by ${Math.abs(change)}%`,
+  causalWhy: 'Smallest action that breaks the retry feedback loop.',
+  successRate: 'Incident success rate',
+  strategies: [
+    { eyebrow: 'Naive strategy', title: 'Treat the strongest correlation', text: 'Fast to find, but frequently fails under intervention.' },
+    { eyebrow: 'Causal strategy', title: 'Break the propagation path', text: 'Targets the smallest stable cause of the outage.' },
+  ],
+  evidenceEyebrow: 'Evidence base',
+  evidenceText: 'Past incidents replayed',
+}
+
+export const problem = {
+  eyebrow: 'The problem',
+  title: 'Correlation predicts. Causation prevents.',
+  text: 'The core distinction in this challenge is not whether a sensor moves with failure, but whether changing it would prevent failure.',
+  observeTag: 'Observe',
+  observeQuote: '"Sensor X is correlated with the failure."',
+  interveneTag: 'Intervene',
+  interveneQuote: '"Changing Sensor X would actually prevent the failure."',
+  diagramEyebrow: 'Interactive intuition',
+  diagramTitle: 'Observe vs. do(CPU)',
+  modes: { observe: 'Observe', intervene: 'Intervene' },
+  nodes: { traffic: 'Traffic', cpu: 'CPU', outage: 'Outage' },
+  observeNote:
+    'Traffic raises both CPU and outage. CPU and outage move together, so a predictive model may incorrectly choose CPU as the fix.',
+  interveneNote:
+    'do(CPU) cuts the Traffic → CPU edge and forces CPU down. Traffic still drives the outage, so the risk stays high.',
+}
+
+export const how = {
+  stages: [
+    { title: 'Ingest', text: 'Unify metrics and operational events.', code: 'telemetry + events → aligned timeline', detail: 'Timestamp alignment and lag windows' },
+    { title: 'Discover', text: 'Find candidate time-lagged causes.', code: 'PCMCI+ on sliding windows', detail: 'Conditional-independence tests with event constraints' },
+    { title: 'Model', text: "Learn each node's local mechanism.", code: 'node = f(parents) + noise', detail: 'One regression per node from its learned parents' },
+    { title: 'Simulate', text: 'Propagate an intervention downstream.', code: 'do(X = x) → rollout', detail: 'Cut incoming edges, replay the mechanisms forward' },
+    { title: 'Recommend', text: 'Search for the smallest effective fix.', code: 'min cost  s.t.  risk ≤ target', detail: 'Cost-risk search across candidate levers' },
+    { title: 'Explain', text: 'Translate evidence into operations language.', code: 'facts → narrative', detail: 'Every sentence traces back to a model output' },
+    { title: 'Evaluate', text: 'Test structure and intervention outcomes.', code: 'graph F1 · court verdicts', detail: 'Replay fixes against a hidden ground-truth simulator' },
+  ],
+}
+
+export const graphPage = {
+  eyebrow: 'Live structure',
+  title: 'Causal graph',
+  overlay: 'Overlay ground truth',
+  confounder: 'Confounder',
+  legend: { correct: 'Correct', spurious: 'Spurious', unstable: 'Unstable' },
+  injectTitle: 'Inject a structural event',
+  injectText: 'Watch the model detect drift and update its edges.',
+  inject: { confounder: 'Confounder spike', regime: 'Regime change', deploy: 'Deploy' },
+}
+
+export const telemetryPage = {
+  eyebrow: 'WebSocket stream',
+  title: 'Live telemetry',
+  pause: 'Pause',
+  resume: 'Resume',
+  series: { latency: 'P99 latency', cpu: 'CPU', traffic: 'Traffic', risk: 'Risk' },
+  normalized: 'All series normalized 0–100',
+  outageRisk: 'Outage risk',
+  nominal: 'Nominal',
+  elevated: 'Elevated',
+  stats: { rate: 'Stream rate', buffer: 'Buffer', connection: 'Connection' },
+  healthy: 'Healthy',
+  paused: 'Paused',
+  hz: (v: number) => `${v.toFixed(2)} Hz`,
+  pts: (n: number) => `${n} pts`,
+}
+
+export const whatIfPage = {
+  eyebrow: 'Do-operator',
+  title: 'What-if simulator',
+  reset: 'Reset',
+  presets: {
+    cpu: (risk: string) => `Reduce CPU 20% · little effect (${risk})`,
+    db: (from: string, to: string) => `Reduce DB pool 7% · ${from} → ${to}`,
+  },
+  riskAfter: 'Risk after intervention',
+  from: (from: string, lo: string, hi: string) => `from ${from} · 90% CI ${lo}–${hi}`,
+  ctaTitle: "Want the model's smallest effective action?",
+  ctaText: 'Compare your intervention against the cost-risk Pareto frontier.',
+  cta: 'View recommendation',
+}
+
+export const recommendationPage = {
+  eyebrow: 'Minimum effective action',
+  title: 'Recommendation',
+  interveneOn: 'Intervene on',
+  ci: '90% CI',
+  stability: 'Stability',
+  cost: 'Cost',
+  units: (v: number) => `${v} units`,
+  apply: 'Apply',
+  rationaleEyebrow: 'Why this action',
+  rationaleTitle: 'Intervention rationale',
+  rationale: [
+    { title: 'Targets a root cause', text: 'DB pool pressure sits upstream of queue growth, latency, and retries.' },
+    { title: 'Stable across incidents', text: 'The causal edge survives temporal, placebo, and subset refutations.' },
+    { title: 'Minimizes operational cost', text: 'A 7% change reaches the target without expensive over-provisioning.' },
+  ],
+}
+
+export const resultsPage = {
+  confidenceEyebrow: 'Falsification suite',
+  confidenceTitle: 'Confidence',
+  checks: ['Placebo intervention', 'Temporal direction', 'Hidden confounder', 'Subset stability'],
+  edgeStability: 'Edge stability',
+  low: 'Low',
+  high: 'High',
+  scoreEyebrow: 'Evaluation',
+  scoreTitle: 'Scoreboard',
+  incidents: (n: number) => `${n} incidents`,
+  metrics: { f1: 'Graph F1', precision: 'Precision', recall: 'Recall', predError: 'Pred error', causalWin: 'Causal win', naiveWin: 'Naive win' },
+  narrativeEyebrow: 'Incident synthesis',
+  narrativeTitle: 'What happened, and why',
+  narrative:
+    'Traffic rose 34% after the 14:02 deploy. The cache did not cause the outage directly: reduced cache efficiency saturated the database pool, grew the request queue, and triggered a retry storm. Reducing pool pressure by 7% breaks that feedback loop with the least operational cost.',
+  chips: {
+    rootCause: (v: string) => `Root cause: ${v}`,
+    propagation: (v: number) => `Propagation: ${v}s`,
+    rejected: (v: number) => `${v} alternatives rejected`,
+    stability: (v: string) => `${v} edge stability`,
+  },
+}
+
+export const requirementsPage = {
+  eyebrow: 'Coverage map',
+  officialTitle: 'Official requirements',
+  outputsTitle: 'Expected outputs',
+  official: [
+    'Ingest time-series and events',
+    'Discover causal relations',
+    'Separate correlation from intervention',
+    'Simulate what-ifs',
+    'Predict downstream effect',
+    'Recommend smallest intervention',
+  ],
+  outputs: [
+    'Causal reasoning engine',
+    'Dynamic causal graph',
+    'What-if simulator',
+    'Recommendation engine',
+    'Confidence layer',
+    'Demo dataset',
+  ],
+}
+
+export const architecturePage = {
+  eyebrow: 'System map',
+  title: 'From signal to intervention',
+  layers: [
+    { title: 'React · Vite · TypeScript', text: 'Interactive workspace and streaming charts' },
+    { title: 'FastAPI', text: 'REST endpoints + WebSocket stream' },
+    { title: 'Causal engine', text: 'tigramite PCMCI · causal-learn · DoWhy' },
+    { title: 'Mechanisms & baseline', text: 'LightGBM · XGBoost + SHAP' },
+    { title: 'Ground-truth simulator', text: 'Seeded incidents and hidden interventions' },
+  ],
+  boundaryTitle: 'Narration boundary',
+  boundaryText: [
+    'The LLM turns selected evidence into plain language. It ',
+    'explains, never decides',
+    ': graph discovery, simulation, and action ranking stay inside the causal engine.',
+  ],
+}
+
+export const methodsPage = {
+  methods: [
+    {
+      tag: 'Method 01',
+      title: 'Events as quasi-interventions',
+      text: 'Deploys, configuration pushes, and traffic shocks provide natural changes that help distinguish direction from co-movement.',
+    },
+    {
+      tag: 'Method 02',
+      title: 'Bootstrap edge stability',
+      text: 'The discovery process is repeated across resampled time windows. Stability is the fraction of runs in which an edge returns with the same direction.',
+    },
+    {
+      tag: 'Method 03',
+      title: 'Intervention success rate',
+      text: 'Each recommendation is replayed across {n} seeded incidents in a hidden simulator. Success means the intervention keeps outage risk below the target.',
+    },
+  ],
+  limitsTitle: 'Honest limitations',
+  limits: [
+    'Unobserved confounders can still bias an edge.',
+    'The included evidence is simulated demo data.',
+    'Results depend on the graph and mechanism modeling assumptions.',
+  ],
+}
+
+export const roadmapPage = {
+  eyebrow: 'Build plan',
+  title: 'Phases 0–9',
+  status: { done: 'Done', 'in-progress': 'In progress', planned: 'Planned' },
+  phases: [
+    { name: 'Challenge framing', status: 'done' },
+    { name: 'Telemetry simulator', status: 'done' },
+    { name: 'Causal discovery', status: 'done' },
+    { name: 'Mechanism models', status: 'done' },
+    { name: 'What-if engine', status: 'done' },
+    { name: 'Recommendation search', status: 'done' },
+    { name: 'Confidence layer', status: 'done' },
+    { name: 'Narrative layer', status: 'in-progress' },
+    { name: 'Live cluster validation', status: 'planned' },
+    { name: 'Production hardening', status: 'planned' },
+  ] as { name: string; status: 'done' | 'in-progress' | 'planned' }[],
+}
+
+/** Replace ``{n}`` in a template. */
+export function fill(template: string, n: number | string): string {
+  return template.replace('{n}', String(n))
+}
